@@ -3,13 +3,16 @@ import os
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 PLANT_ID_URL = "https://plant.id/api/v3"
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 
 
 def advanced_ai_configured() -> bool:
-    return bool(os.getenv("PLANT_ID_API_KEY") and os.getenv("GEMINI_API_KEY"))
+    # Gemini performs the complete visual diagnosis. Plant.id only enriches it
+    # and must not prevent photo-only diagnosis when that provider is unavailable.
+    return gemini_configured()
 
 def gemini_configured() -> bool:
     return bool(os.getenv("GEMINI_API_KEY"))
@@ -72,11 +75,19 @@ def _post_json(url: str, payload: dict, headers: dict, timeout: int = 75) -> dic
 def _plant_id_analysis(images_base64: list[str]) -> dict:
     headers = {"Api-Key": os.environ["PLANT_ID_API_KEY"]}
     common = {"images": images_base64, "similar_images": False}
-    identification = _post_json(
-        f"{PLANT_ID_URL}/identification",
-        {**common, "classification_level": "species"}, headers,
-    )
-    health = _post_json(f"{PLANT_ID_URL}/health_assessment", common, headers)
+    # Both endpoints are independent. Sequential calls could previously consume
+    # 150 seconds and outlive the frontend request timeout.
+    timeout = max(3, min(int(os.getenv("PLANT_ID_TIMEOUT_SECONDS", "10")), 20))
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        identification_future = executor.submit(
+            _post_json, f"{PLANT_ID_URL}/identification",
+            {**common, "classification_level": "species"}, headers, timeout,
+        )
+        health_future = executor.submit(
+            _post_json, f"{PLANT_ID_URL}/health_assessment", common, headers, timeout,
+        )
+        identification = identification_future.result()
+        health = health_future.result()
     return {"identification": identification, "health": health}
 
 
@@ -248,10 +259,15 @@ proceda."""
 
 def diagnosticar_avanzado(images_base64: list[str], planta: str | None, sintomas: str | None) -> str:
     try:
-        context = _compact_plant_id(_plant_id_analysis(images_base64))
-    except Exception:
+        context = (
+            _compact_plant_id(_plant_id_analysis(images_base64))
+            if os.getenv("PLANT_ID_API_KEY")
+            else {"plant_id_unavailable": True}
+        )
+    except Exception as error:
         context = {
             "plant_id_unavailable": True,
             "note": "Identifica y diagnostica directamente a partir de las fotografías.",
+            "reason": type(error).__name__,
         }
     return _gemini_diagnosis(images_base64, context, planta, sintomas)

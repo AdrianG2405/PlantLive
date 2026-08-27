@@ -624,7 +624,7 @@ def diagnosticar(
         if advanced_ai_configured():
             try:
                 respuesta = diagnosticar_avanzado(imagenes, datos.get("planta"), datos.get("sintomas"))
-                provider = "Plant.id + Gemini"
+                provider = "Gemini" + (" + Plant.id" if os.getenv("PLANT_ID_API_KEY") else "")
             except Exception as advanced_error:
                 logger.warning("Análisis avanzado no disponible: %s", advanced_error)
                 raise RuntimeError(
@@ -636,7 +636,7 @@ def diagnosticar(
         else:
             raise RuntimeError(
                 "El análisis con IA no está configurado. "
-                "Añade PLANT_ID_API_KEY y GEMINI_API_KEY en Render."
+                "Añade GEMINI_API_KEY en Render."
             )
         identified_details = extract_diagnosed_plant(respuesta)
         identified_plant = datos.get("planta") or (identified_details or {}).get("displayName")

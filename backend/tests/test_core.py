@@ -1,10 +1,14 @@
 import unittest
 import sys
+import os
+import time
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from auth import hash_password, verify_password
+from hybrid_ai_service import _plant_id_analysis, advanced_ai_configured
 from main import extract_diagnosed_plant, valid_new_password
 
 
@@ -33,6 +37,26 @@ class DiagnosisParsingTests(unittest.TestCase):
         response = "IDENTIFICACIÓN\nNombre común: Costilla de Adán\nNombre científico: Monstera deliciosa\nLO QUE VEO: Sin daños."
         plant = extract_diagnosed_plant(response)
         self.assertEqual(plant["displayName"], "Costilla de Adán (Monstera deliciosa)")
+
+
+class AdvancedDiagnosisTests(unittest.TestCase):
+    @patch.dict(os.environ, {"GEMINI_API_KEY": "gemini", "PLANT_ID_API_KEY": ""}, clear=False)
+    def test_gemini_diagnosis_does_not_require_plant_id(self):
+        self.assertTrue(advanced_ai_configured())
+
+    @patch.dict(os.environ, {"PLANT_ID_API_KEY": "plant-id", "PLANT_ID_TIMEOUT_SECONDS": "3"}, clear=False)
+    def test_plant_id_requests_run_concurrently(self):
+        def fake_post(url, payload, headers, timeout):
+            time.sleep(0.08)
+            return {"endpoint": url, "timeout": timeout}
+
+        started = time.monotonic()
+        with patch("hybrid_ai_service._post_json", side_effect=fake_post):
+            result = _plant_id_analysis(["image"])
+
+        self.assertLess(time.monotonic() - started, 0.14)
+        self.assertIn("identification", result)
+        self.assertIn("health", result)
 
 
 if __name__ == "__main__":
