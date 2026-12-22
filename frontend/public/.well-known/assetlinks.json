@@ -5,7 +5,8 @@
       "namespace": "android_app",
       "package_name": "es.plantlive.app",
       "sha256_cert_fingerprints": [
-        "C0:D4:B3:3E:2B:89:57:BF:CB:12:CB:44:08:EE:81:59:2E:12:42:D8:F5:AA:A6:96:44:0A:14:9F:56:F9:F6:33"
+        "C0:D4:B3:3E:2B:89:57:BF:CB:12:CB:44:08:EE:81:59:2E:12:42:D8:F5:AA:A6:96:44:0A:14:9F:56:F9:F6:33",
+        "99:31:91:A7:28:20:7A:43:CA:04:14:62:B1:55:5D:4B:B1:53:58:47:47:35:8A:5E:AB:B6:E1:3F:D2:90:E9:8D"
       ]
     }
   }

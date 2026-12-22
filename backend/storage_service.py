@@ -56,5 +56,5 @@ def delete_plant_photo(url: str, user_id: int) -> None:
     if local_prefix in url:
         relative = url.split(local_prefix, 1)[1]
         target = (UPLOAD_DIR / relative).resolve()
-        if str(target).startswith(str((UPLOAD_DIR / str(user_id)).resolve())) and target.exists():
+        if target.is_relative_to((UPLOAD_DIR / str(user_id)).resolve()) and target.exists():
             target.unlink()

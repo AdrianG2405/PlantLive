@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { userDataApi } from "../services/plantliveApi";
 import { trackEvent } from "../utils/analytics";
+import { isoDate } from "../utils/dates";
+import { buildDailyReminders } from "../utils/reminders";
 
 const toUint8Array = (value) => {
   const padding = "=".repeat((4 - value.length % 4) % 4);
@@ -19,7 +21,13 @@ const isAppleMobile = () => {
 const isStandalone = () => typeof window !== "undefined"
   && (window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true);
 
-export function useCareNotifications(upcoming, enabled) {
+const cancelCareNotifications = async () => {
+  const { notifications } = await LocalNotifications.getPending();
+  const ours = notifications.filter((item) => item.extra?.source === "plantlive-care");
+  if (ours.length) await LocalNotifications.cancel({ notifications: ours.map(({ id }) => ({ id })) });
+};
+
+export function useCareNotifications(upcoming, enabled, { ready = true, settings = null, onOpen } = {}) {
   const native = Capacitor.isNativePlatform();
   const supported = native || (typeof window !== "undefined" && "Notification" in window);
   const [permission, setPermission] = useState(native ? "prompt" : supported ? window.Notification.permission : "unsupported");
@@ -56,32 +64,33 @@ export function useCareNotifications(upcoming, enabled) {
     }
   }, [native]);
 
+  const wanted = settings?.pushNotifications !== false;
+  const hour = settings?.reminderHour ?? 9, minute = settings?.reminderMinute ?? 0;
+  const run = useRef(0);
   const scheduleNativeCare = useCallback(async () => {
-    if (!native || !enabled || permission !== "granted") return false;
-    const pending = await LocalNotifications.getPending();
-    const ours = pending.notifications.filter((item) => item.extra?.source === "plantlive-care");
-    if (ours.length) await LocalNotifications.cancel({ notifications: ours.map(({ id }) => ({ id })) });
-    const now = new Date();
-    const notifications = upcoming.slice(0, 50).map((item, index) => {
-      const at = new Date(`${item.date}T09:00:00`);
-      if (at <= now) at.setTime(now.getTime() + 5000 + index * 1000);
-      return {
-        id: 10000 + index,
-        title: `${item.icon || "🌿"} ${item.action}`,
-        body: `${item.plant} necesita tu atención.`,
-        schedule: { at },
-        extra: { source: "plantlive-care", careId: item.id },
-      };
-    });
+    if (!native || !enabled || !ready || permission !== "granted") return false;
+    const current = ++run.current;
+    const tasks = wanted ? await userDataApi.tasks().catch(() => []) : [];
+    // Si entretanto empezó otra programación, esta ya está anticuada.
+    if (current !== run.current) return false;
+    await cancelCareNotifications();
+    if (!wanted) return false;
+    const notifications = buildDailyReminders([
+      ...upcoming.map((item) => ({ date: item.date, text: `${item.action}: ${item.plant}` })),
+      ...tasks.filter((task) => !task.completed).map((task) => ({ date: task.dueDate, text: task.title })),
+    ], { hour, minute }).map((item, index) => ({
+      id: 10000 + index, title: item.title, body: item.body,
+      schedule: { at: item.at, allowWhileIdle: true }, extra: { source: "plantlive-care" },
+    }));
     if (notifications.length) await LocalNotifications.schedule({ notifications });
     setSubscriptionStatus("active");
     return true;
-  }, [enabled, native, permission, upcoming]);
+  }, [enabled, hour, minute, native, permission, ready, upcoming, wanted]);
 
   const check = useCallback(async () => {
     if (native) return;
     if (!enabled || !supported || window.Notification.permission !== "granted") return;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = isoDate();
     for (const item of upcoming.filter((candidate) => candidate.date <= today)) {
       const key = `plantlive-notified-${item.id}-${item.date}`;
       try {
@@ -89,7 +98,7 @@ export function useCareNotifications(upcoming, enabled) {
       } catch { /* Storage may be restricted on mobile. */ }
       const delivered = await showNotification(`${item.icon} ${item.action}`, {
         body: `${item.plant} necesita tu atención hoy.`,
-        icon: "/favicon.svg",
+        icon: "/icons/icon-192.png",
         tag: item.id,
       });
       if (delivered) {
@@ -134,8 +143,29 @@ export function useCareNotifications(upcoming, enabled) {
       setSubscriptionStatus("idle");
       return;
     }
-    syncPushSubscription().catch(() => setSubscriptionStatus("error"));
-  }, [enabled, permission, syncPushSubscription]);
+    const sync = () => syncPushSubscription().catch(() => setSubscriptionStatus("error"));
+    const timer = window.setTimeout(sync, native ? 500 : 0);
+    if (native) window.addEventListener("plantlive:tasks-changed", sync);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("plantlive:tasks-changed", sync);
+    };
+  }, [enabled, native, permission, syncPushSubscription]);
+
+  // Al cerrar sesión no deben seguir llegando avisos de esa cuenta.
+  const wasEnabled = useRef(false);
+  useEffect(() => {
+    if (native && wasEnabled.current && !enabled) { run.current += 1; cancelCareNotifications().catch(() => {}); }
+    wasEnabled.current = enabled;
+  }, [enabled, native]);
+
+  const openRef = useRef(onOpen);
+  useEffect(() => { openRef.current = onOpen; }, [onOpen]);
+  useEffect(() => {
+    if (!native) return undefined;
+    const listener = LocalNotifications.addListener("localNotificationActionPerformed", () => openRef.current?.());
+    return () => { listener.then((handle) => handle.remove()).catch(() => {}); };
+  }, [native]);
 
   const requestPermission = async () => {
     if (native) {

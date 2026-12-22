@@ -1,6 +1,10 @@
 const API = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? "https://api.plantlive.es" : "http://localhost:8000");
 const PLANTAE_TAXON_ID = "47126";
 
+export class ApiError extends Error {
+  constructor(message, status) { super(message); this.name = "ApiError"; this.status = status; }
+}
+
 async function request(path, options) {
   let token = null;
   try { token = localStorage.getItem("plantlive-token"); } catch { /* Storage can be blocked on mobile browsers. */ }
@@ -19,13 +23,14 @@ async function request(path, options) {
       },
     });
   } catch (error) {
-    if (error.name === "AbortError") throw new Error("El servidor ha tardado demasiado en responder");
-    throw error;
+    if (error.name === "AbortError") throw new ApiError("El servidor ha tardado demasiado en responder. Inténtalo de nuevo.", 0);
+    throw new ApiError("No hay conexión con PlantLive. Comprueba tu internet e inténtalo de nuevo.", 0);
   } finally {
     clearTimeout(timeout);
   }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || "No se pudo completar la solicitud");
+  if (response.status === 401 && token) window.dispatchEvent(new Event("plantlive:session-expired"));
+  if (!response.ok) throw new ApiError(typeof data.detail === "string" ? data.detail : "No se pudo completar la solicitud", response.status);
   return data;
 }
 
@@ -44,6 +49,11 @@ export const authApi = {
   resendVerification: (email) => request("/auth/resend-verification", { method: "POST", body: JSON.stringify({ email }) }),
 };
 
+const tasksChanged = (result) => {
+  window.dispatchEvent(new Event("plantlive:tasks-changed"));
+  return result;
+};
+
 export const userDataApi = {
   plants: () => request("/user/plants"),
   addPlant: (plant) => request("/user/plants", { method: "POST", body: JSON.stringify(plant) }),
@@ -51,7 +61,11 @@ export const userDataApi = {
   removePlant: (id) => request(`/user/plants/${id}`, { method: "DELETE" }),
   diagnoses: () => request("/user/diagnoses"),
   settings: () => request("/user/settings"),
-  updateSettings: (values) => request("/user/settings", { method: "PATCH", body: JSON.stringify(values) }),
+  updateSettings: async (values) => {
+    const saved = await request("/user/settings", { method: "PATCH", body: JSON.stringify(values) });
+    window.dispatchEvent(new CustomEvent("plantlive:settings", { detail: saved }));
+    return saved;
+  },
   exportData: () => request("/user/export"),
   deleteAccount: (password, confirmation) => request("/user/account", {
     method: "DELETE", body: JSON.stringify({ password, confirmation }),
@@ -60,15 +74,15 @@ export const userDataApi = {
   addCare: (plantId, values) => request(`/user/plants/${plantId}/care`, { method: "POST", body: JSON.stringify(values) }),
   dashboard: () => request("/user/dashboard"),
   tasks: () => request("/user/tasks"),
-  addTask: (values) => request("/user/tasks", { method: "POST", body: JSON.stringify(values) }),
-  updateTask: (id, values) => request(`/user/tasks/${id}`, { method: "PATCH", body: JSON.stringify(values) }),
+  addTask: (values) => request("/user/tasks", { method: "POST", body: JSON.stringify(values) }).then(tasksChanged),
+  updateTask: (id, values) => request(`/user/tasks/${id}`, { method: "PATCH", body: JSON.stringify(values) }).then(tasksChanged),
   feedback: (values) => request("/user/feedback", { method: "POST", body: JSON.stringify(values) }),
   savePushSubscription: (subscription) => request("/user/push-subscriptions", { method: "POST", body: JSON.stringify(subscription) }),
   testNotification: () => request("/user/test-notification", { method: "POST" }),
   uploadPhoto: (file) => {
     const body = new FormData();
     body.append("file", file);
-    return request("/user/photos", { method: "POST", body, timeout: 20000 });
+    return request("/user/photos", { method: "POST", body, timeout: 60000 });
   },
   removePhoto: (url) => request("/user/photos", { method: "DELETE", body: JSON.stringify({ url }) }),
 };
@@ -423,6 +437,7 @@ export async function createCareProfile(plant, contexto = {}) {
         contexto: { ...contexto, analysisPhotos: undefined },
         imagenes: contexto.analysisPhotos,
       }),
+      timeout: 70000,
     });
     const complete = { ...plant, ...care, id: plant.id, imagen: plant.imagen, careProfilePending: false };
     return {
@@ -475,5 +490,6 @@ export function askPlantLive({ pregunta, planta, contexto, historial, imagen }) 
   return request("/preguntar", {
     method: "POST",
     body: JSON.stringify({ pregunta, planta, contexto, historial, imagen }),
+    timeout: 70000,
   });
 }

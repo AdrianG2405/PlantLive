@@ -2,6 +2,13 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
+import './dark.css'
+import './enhancements.css'
+import { Capacitor } from '@capacitor/core'
+import { applyTheme, watchSystemTheme } from './utils/theme'
+
+applyTheme()
+watchSystemTheme()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
@@ -9,7 +16,10 @@ createRoot(document.getElementById('root')).render(
   </StrictMode>,
 )
 
-if ("serviceWorker" in navigator && import.meta.env.PROD) {
+if (Capacitor.isNativePlatform()) {
+  // La app instalada ya lleva sus archivos: una caché extra podría mostrar una versión antigua.
+  navigator.serviceWorker?.getRegistrations().then((items) => items.forEach((item) => item.unregister())).catch(() => {});
+} else if ("serviceWorker" in navigator && import.meta.env.PROD) {
   window.addEventListener("load", async () => {
     const hadController = Boolean(navigator.serviceWorker.controller);
     try {

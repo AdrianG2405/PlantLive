@@ -3,6 +3,7 @@ import { Activity, CalendarDays, Camera, Leaf, Stethoscope } from "lucide-react"
 import { Link } from "react-router-dom";
 import { useAuth } from "../contexts/authStore";
 import { userDataApi } from "../services/plantliveApi";
+import { isoDate } from "../utils/dates";
 
 export function DashboardPage({ notify }) {
   const { user } = useAuth();
@@ -26,7 +27,7 @@ function formatDate(value) {
 }
 
 function dateStatus(value) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = isoDate();
   if (value < today) return `Atrasado desde el ${formatDate(value)}`;
   if (value === today) return "Para hoy";
   return `Próximo: ${formatDate(value)}`;

@@ -1,4 +1,4 @@
-const CACHE = "plantlive-v3";
+const CACHE = "plantlive-v4";
 const SHELL = ["/", "/manifest.webmanifest", "/favicon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -15,8 +15,22 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET" || !event.request.url.startsWith(self.location.origin)) return;
+  const url = new URL(event.request.url);
+  // Los enlaces de correo llevan un código secreto en la dirección: nunca se guardan.
+  const cacheable = !url.search;
+  // Los archivos de /assets cambian de nombre en cada versión, así que son seguros de reutilizar.
+  if (url.pathname.startsWith("/assets/")) {
+    event.respondWith(caches.match(event.request).then((cached) => cached || fetch(event.request).then((response) => {
+      if (response.ok) {
+        const copy = response.clone();
+        caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+      }
+      return response;
+    })));
+    return;
+  }
   event.respondWith(fetch(event.request).then((response) => {
-    if (response.ok) {
+    if (response.ok && cacheable) {
       const copy = response.clone();
       caches.open(CACHE).then((cache) => cache.put(event.request, copy));
     }
@@ -31,8 +45,8 @@ self.addEventListener("push", (event) => {
   const data = event.data?.json() || {};
   event.waitUntil(self.registration.showNotification(data.title || "PlantLive", {
     body: data.body || "Tienes un cuidado pendiente.",
-    icon: "/favicon.svg",
-    badge: "/favicon.svg",
+    icon: "/icons/icon-192.png",
+    badge: "/icons/badge-96.png",
     data: { url: data.url || "/plantas" },
   }));
 });

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import "./App.css";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
 import { PlantChatbot } from "./components/PlantChatbot";
@@ -35,6 +36,7 @@ import { capturePhoto } from "./utils/nativeCamera";
 
 function App() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [notice, setNotice] = useState("");
   const noticeTimer = useRef();
   const nativePermissionRequested = useRef(false);
@@ -44,17 +46,19 @@ function App() {
     noticeTimer.current = window.setTimeout(() => setNotice(""), 4500);
   }, []);
   const garden = usePlants(user, notify);
-  const notifications = useCareNotifications(garden.upcoming, Boolean(user));
+  const notifications = useCareNotifications(garden.upcoming, Boolean(user), {
+    ready: !garden.loadingPlants, settings: garden.settings, onOpen: () => navigate("/plantas"),
+  });
   const notificationRequest = useRef(notifications.requestPermission);
   notificationRequest.current = notifications.requestPermission;
   useEffect(() => {
-    if (!Capacitor.isNativePlatform() || notifications.permission !== "prompt" || nativePermissionRequested.current) return undefined;
+    if (!Capacitor.isNativePlatform() || !user || notifications.permission !== "prompt" || nativePermissionRequested.current) return undefined;
     nativePermissionRequested.current = true;
     const timer = window.setTimeout(() => {
       notificationRequest.current().catch((error) => notify(error.message));
     }, 700);
     return () => window.clearTimeout(timer);
-  }, [notifications.permission, notify]);
+  }, [user, notifications.permission, notify]);
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return undefined;
     const openNativeCamera = (event) => {
@@ -76,7 +80,8 @@ function App() {
     <SeoManager />
     <Analytics />
     <Header />
-    {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
+    {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Cerrar aviso">×</button></div>}
+    {garden.offline && <div className="offline-banner" role="status">Sin conexión: te mostramos la última copia guardada de tu jardín.</div>}
     <main><Routes>
       <Route path="/" element={<HomePage addPlant={garden.addPlant} notify={notify} authenticated={Boolean(user)} />} />
       <Route path="/panel" element={<ProtectedRoute><DashboardPage notify={notify} /></ProtectedRoute>} />
@@ -101,11 +106,11 @@ function App() {
     </Routes></main>
     <PlantChatbot plants={garden.plants} authenticated={Boolean(user)} notify={notify} />
     <FeedbackButton user={user} notify={notify} />
-    <FirstUseGuide user={user} plantCount={garden.plants.length} loadingPlants={garden.loadingPlants} />
+    <FirstUseGuide user={user} plantCount={garden.plants.length} loadingPlants={garden.loadingPlants || garden.offline} />
     <Footer />
   </div>;
 }
 
 export default function RootApp() {
-  return <BrowserRouter><AuthProvider><App /></AuthProvider></BrowserRouter>;
+  return <ErrorBoundary><BrowserRouter><AuthProvider><App /></AuthProvider></BrowserRouter></ErrorBoundary>;
 }

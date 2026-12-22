@@ -1,4 +1,5 @@
 """Envía recordatorios respetando hora local y evitando duplicados."""
+import html
 import json
 import logging
 import os
@@ -30,7 +31,7 @@ def send_push(subscription: PushSubscription, title: str, body: str) -> None:
 
 def send_email(user: User, title: str, body: str) -> bool:
     if os.getenv("RESEND_API_KEY"):
-        return send_resend_email(user.email, title, f"<h2>{title}</h2><p>{body}</p>")
+        return send_resend_email(user.email, title, f"<h2>{html.escape(title)}</h2><p>{html.escape(body)}</p>")
     if not os.getenv("SMTP_HOST"):
         return False
     message = EmailMessage()
@@ -93,6 +94,8 @@ def run_once() -> dict[str, int]:
                 except (TypeError, json.JSONDecodeError):
                     failed += 1
                     logger.exception("Datos inválidos en la planta %s", plant.id)
+                    continue
+                if data.get("collectionStatus") not in (None, "", "active"):
                     continue
                 name = data.get("nickname") or data.get("nombreComun") or "Tu planta"
                 if data.get("nextWater") and data["nextWater"] <= today:

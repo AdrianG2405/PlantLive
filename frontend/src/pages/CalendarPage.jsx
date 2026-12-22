@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
 import { seasonalCareDays, userDataApi } from "../services/plantliveApi";
+import { isoDate } from "../utils/dates";
 
-const isoDate = (date) => date.toISOString().slice(0, 10);
 const dateFromIso = (value) => new Date(`${value}T12:00:00`);
 const addDays = (value, days) => {
   const date = dateFromIso(value);
@@ -18,7 +18,7 @@ export function CalendarPage({ upcoming, plants, completeWatering, notify }) {
     const today = new Date();
     return new Date(today.getFullYear(), today.getMonth(), 1);
   });
-  const [form, setForm] = useState({ title: "", dueDate: new Date().toISOString().slice(0, 10), plantId: "" });
+  const [form, setForm] = useState({ title: "", dueDate: isoDate(), plantId: "" });
   const load = useCallback(() => userDataApi.tasks().then(setTasks).catch((error) => notify(error.message)), [notify]);
   useEffect(() => { load(); }, [load]);
 
@@ -96,11 +96,16 @@ export function CalendarPage({ upcoming, plants, completeWatering, notify }) {
       load();
     } catch (error) { notify(error.message); }
   };
+  const completeTask = async (id) => {
+    try { await userDataApi.updateTask(id, { completed: true }); load(); }
+    catch (error) { notify(error.message); }
+  };
   const setFeedbackEvent = async (event) => {
     setSavingWatering(event.id);
     try {
       await completeWatering(event);
       notify(`${event.plant} marcada como regada.`);
+    } catch { /* usePlants ya muestra el error. */
     } finally {
       setSavingWatering("");
     }
@@ -114,7 +119,7 @@ export function CalendarPage({ upcoming, plants, completeWatering, notify }) {
       const dayEvents = date ? monthEvents.filter((item) => item.date === date) : [];
       return <article key={`${monthKey}-${index}`} className={`${!day ? "blank-day" : ""} ${selectedDate === date ? "selected-day" : ""} ${dayEvents.length ? "has-events" : ""}`}>{day && <button type="button" className="calendar-day-button" onClick={() => setSelectedDate(date)} aria-label={`Ver planificación del ${day} de ${monthLabel}`}><b>{day}</b>{dayEvents.slice(0, 3).map((item, eventIndex) => <small className={item.completed ? "completed-event" : ""} key={`${item.id || item.title}-${eventIndex}`}>{item.icon || "•"} {item.title}{item.completed ? " · Hecho" : ""}</small>)}</button>}</article>;
     })}</div>
-    <div className="task-list">{monthTasks.map((task) => <div key={task.id}><span>{task.dueDate} · {task.title}</span><button onClick={async () => { await userDataApi.updateTask(task.id, { completed: true }); load(); }}><Check size={16} /> Hecho</button></div>)}</div>
+    <div className="task-list">{monthTasks.map((task) => <div key={task.id}><span>{task.dueDate} · {task.title}</span><button onClick={() => completeTask(task.id)}><Check size={16} /> Hecho</button></div>)}</div>
     {selectedDate && <div className="calendar-detail-backdrop" onClick={() => setSelectedDate(null)}><section className="calendar-day-detail" onClick={(event) => event.stopPropagation()}><button className="calendar-detail-close" onClick={() => setSelectedDate(null)} aria-label="Cerrar"><X size={20} /></button><span className="kicker">PLANIFICACIÓN DEL DÍA</span><h2>{new Date(`${selectedDate}T12:00`).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" })}</h2>{selectedEvents.length ? <div className="calendar-detail-events">{selectedEvents.map((item, index) => <article className={item.completed ? "completed" : ""} key={`${item.id || item.title}-${index}`}><span>{item.icon || "•"}</span><div><b>{item.title}</b><small>{item.completed ? "Regada · cuidado completado" : item.plant || "Tarea programada"}</small></div>{item.watering && !item.completed && <button className="mark-watered-button" onClick={() => setFeedbackEvent(item)} disabled={savingWatering === item.id}><Check size={16} /> {savingWatering === item.id ? "Guardando…" : "Marcar como regada"}</button>}{item.watering && item.completed && <strong className="watering-done"><Check size={15} /> Regada</strong>}</article>)}</div> : <p>No hay cuidados programados para este día.</p>}</section></div>}
   </section></>;
 }

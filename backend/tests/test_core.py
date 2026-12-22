@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from auth import hash_password, verify_password
 from hybrid_ai_service import _plant_id_analysis, advanced_ai_configured
-from main import extract_diagnosed_plant, valid_new_password
+from main import extract_diagnosed_plant, owned_photo_urls, valid_new_password, valid_registration_email
 
 
 class SecurityTests(unittest.TestCase):
@@ -24,6 +24,23 @@ class SecurityTests(unittest.TestCase):
         self.assertTrue(valid_new_password("Segura12345"))
         self.assertTrue(valid_new_password("solo-minusculas"))
         self.assertFalse(valid_new_password("Corta1"))
+
+
+class RegistrationTests(unittest.TestCase):
+    def test_accepts_common_spanish_domains(self):
+        for email in ("ana@gmail.com", "ana@yahoo.es", "ana@hotmail.es", "ana@correo.ugr.es", "ana@proton.me"):
+            self.assertTrue(valid_registration_email(email), email)
+
+    def test_rejects_malformed_addresses(self):
+        for email in ("ana", "ana@", "ana@gmail", "ana@gmail..com", "a na@gmail.com", "@gmail.com"):
+            self.assertFalse(valid_registration_email(email), email)
+
+
+class PhotoCleanupTests(unittest.TestCase):
+    def test_only_owned_uploads_are_collected(self):
+        own = "https://x.supabase.co/storage/v1/object/public/plant-photos/1/a.jpg"
+        data = {"imagen": "https://inaturalist.org/photo.jpg", "gallery": [own], "treatments": [{"evolution": [{"url": own}]}]}
+        self.assertEqual(set(owned_photo_urls(data)), {own})
 
 
 class DiagnosisParsingTests(unittest.TestCase):

@@ -1,0 +1,53 @@
+/* Mejoras de la versión 1.1: resumen de hoy, logros, tema y accesibilidad. */
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+:where(a,button,input,select,textarea,summary):focus-visible{outline:3px solid #6fae3d;outline-offset:2px}
+[data-theme="dark"] :is(input,select,textarea){background-color:#101e18;color:var(--ink)}
+[data-theme="dark"] ::placeholder{color:#7f968a}
+[data-theme="dark"] .ai-search input{background:transparent}
+
+.offline-banner{padding:10px 18px;text-align:center;background:#fff1cf;color:#5d450c;font-size:14px;font-weight:700}
+[data-theme="dark"] .offline-banner{background:#3a2f12;color:#f4dfa4}
+
+.garden-today{max-width:1112px;margin:28px auto 0;padding:24px;display:grid;grid-template-columns:auto 1fr minmax(230px,auto);align-items:center;gap:26px;border:1px solid var(--line);border-radius:24px;background:var(--surface);box-shadow:var(--shadow-sm)}
+.today-ring{width:112px;height:112px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#7fb93f var(--progress),var(--line) 0)}
+.today-ring>span{width:88px;height:88px;border-radius:50%;display:grid;place-content:center;text-align:center;background:var(--surface)}
+.today-ring b{font-size:23px;color:var(--ink)}.today-ring small{color:var(--muted)}
+.today-copy h2{margin:5px 0 6px;font:500 28px Georgia,serif;color:var(--ink)}
+.today-copy p{display:flex;align-items:center;gap:6px;margin:0;color:var(--muted)}
+.today-copy p svg{color:#d9822b;flex:none}
+.today-copy .primary{margin-top:14px;min-height:46px}
+.today-badges{list-style:none;margin:0;padding:0;display:grid;gap:7px;font-size:13px}
+.today-badges li{display:flex;align-items:center;gap:8px;color:var(--muted);opacity:.85}
+.today-badges .badges-title{font-weight:800;opacity:1;color:var(--ink)}
+.today-badges .earned{opacity:1;font-weight:750;color:var(--green-text,var(--green))}
+
+.skeleton-card{height:330px;border-radius:24px;background:linear-gradient(100deg,var(--line) 35%,var(--cream) 50%,var(--line) 65%) 0/300% 100%;animation:skeleton 1.4s linear infinite}
+@keyframes skeleton{from{background-position:120% 0}to{background-position:-30% 0}}
+
+.theme-picker{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:5px;border-radius:13px;background:var(--cream);border:1px solid var(--line)}
+.theme-picker button{min-height:44px;border:0;border-radius:9px;background:transparent;color:var(--muted);font-weight:750}
+.theme-picker button[aria-pressed="true"]{background:var(--green);color:#fff}
+.city-search{display:flex;gap:9px;margin:14px 0}
+.city-search input{flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:11px;font-size:16px}
+.city-results{display:grid;gap:6px;margin-bottom:12px}
+.city-results button{display:flex;align-items:center;gap:7px;min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);text-align:left}
+
+@media(max-width:800px){
+  .garden-today{margin:18px 16px 0;padding:18px;grid-template-columns:auto 1fr;gap:18px}
+  .today-ring{width:88px;height:88px}.today-ring>span{width:68px;height:68px}.today-ring b{font-size:18px}
+  .today-copy h2{font-size:23px}
+  .today-badges{grid-column:1/-1;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);padding-top:14px}
+  .today-badges .badges-title{grid-column:1/-1}
+}
+/* El aviso de cookies ya no tapa media pantalla en el móvil. */
+@media(max-width:650px){
+  .cookie-consent{padding:12px 14px!important;gap:9px!important}
+  .cookie-consent b{font-size:15px!important}
+  .cookie-consent p{font-size:12px!important;line-height:1.4!important;margin:3px 0 0!important}
+  .cookie-consent button{min-height:42px;padding:8px 10px!important}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+/* El botón de comentarios tapaba campos de la ficha abierta. */
+body:has(:is(.modal-backdrop,.onboarding-backdrop,.profile-crop-backdrop)) .feedback-launcher{display:none}
+.consent-copy svg{flex:none}
+.garden-today + .garden-overview{margin-top:18px}

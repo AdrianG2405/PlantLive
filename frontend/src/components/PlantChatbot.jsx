@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bot, Camera, ImagePlus, Leaf, Send, Trash2, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { askPlantLive } from "../services/plantliveApi";
 import { trackEvent } from "../utils/analytics";
+import { prepareImage } from "../utils/image";
 import { capturePhoto } from "../utils/nativeCamera";
+import { requestPhotoConsent } from "../utils/photoConsent";
 
 const welcome = {
   role: "assistant",
@@ -18,6 +20,8 @@ export function PlantChatbot({ plants, authenticated, notify }) {
   const [plantId, setPlantId] = useState("");
   const [image, setImage] = useState("");
   const [loading, setLoading] = useState(false);
+  const messagesEnd = useRef(null);
+  useEffect(() => { messagesEnd.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [messages, loading, open]);
 
   useEffect(() => {
     const openForPlant = (event) => {
@@ -29,24 +33,12 @@ export function PlantChatbot({ plants, authenticated, notify }) {
     return () => window.removeEventListener("plantlive:open-chat", openForPlant);
   }, []);
 
-  const loadImage = (event) => {
+  const loadImage = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
-    if (file.size > 8 * 1024 * 1024) return notify("La imagen no puede superar 8 MB.");
-    const preview = new Image();
-    const url = URL.createObjectURL(file);
-    preview.onload = () => {
-      const scale = Math.min(1, 1100 / Math.max(preview.width, preview.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(preview.width * scale);
-      canvas.height = Math.round(preview.height * scale);
-      canvas.getContext("2d").drawImage(preview, 0, 0, canvas.width, canvas.height);
-      URL.revokeObjectURL(url);
-      setImage(canvas.toDataURL("image/jpeg", .8));
-    };
-    preview.onerror = () => { URL.revokeObjectURL(url); notify("No se pudo leer la imagen."); };
-    preview.src = url;
+    try { setImage((await prepareImage(file, { quality: .8 })).dataUrl); }
+    catch (error) { notify(error.message); }
   };
 
   const send = async (event) => {
@@ -57,6 +49,9 @@ export function PlantChatbot({ plants, authenticated, notify }) {
       notify("Inicia sesión para preguntar al asistente botánico.");
       navigate("/acceso", { state: { from: "/" } });
       return;
+    }
+    if (image) {
+      try { if (!await requestPhotoConsent()) return; } catch (error) { notify(error.message); return; }
     }
     const plant = plants.find((item) => item.instanceId === plantId);
     const userMessage = { role: "user", content: text, image };
@@ -78,7 +73,8 @@ export function PlantChatbot({ plants, authenticated, notify }) {
           proximoRiego: plant.nextWater,
           proximoAbono: plant.nextFeed,
         }) : undefined,
-        historial: nextMessages.slice(1, -1),
+        // Solo el texto: reenviar las fotos anteriores hacía lento cada mensaje.
+        historial: nextMessages.slice(1, -1).slice(-6).map(({ role, content }) => ({ role, content })),
         imagen: image || undefined,
       });
       setMessages((current) => [...current, { role: "assistant", content: data.respuesta }]);
@@ -108,6 +104,7 @@ export function PlantChatbot({ plants, authenticated, notify }) {
       <div className="chat-messages">
         {messages.map((message, index) => <div key={index} className={`chat-message ${message.role}`}>{message.image && <img className="chat-message-image" src={message.image} alt="Imagen enviada al asistente" />}{message.content}</div>)}
         {loading && <div className="chat-message assistant chat-typing"><i /><i /><i /></div>}
+        <div ref={messagesEnd} />
       </div>
       {messages.length === 1 && <button className="chat-suggestion" onClick={() => setQuestion("¿Puedo pasar mi lucky bamboo de agua a tierra?")}>¿Puedo pasar mi lucky bamboo a tierra?</button>}
       {image && <div className="chat-image-context"><img src={image} alt="Foto adjunta" /><span><b>Foto añadida al contexto</b><small>Puedes seguir preguntando sobre ella</small></span><button onClick={() => setImage("")} aria-label="Quitar fotografía"><Trash2 size={16} /></button></div>}

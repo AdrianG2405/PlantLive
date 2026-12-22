@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Bug, CalendarDays, Camera, Check, Droplets, FlaskConical, History, ImagePlus, Leaf, MessageCircle, RefreshCw, Scissors, Sprout, X } from "lucide-react";
 import { askPlantLive, seasonalCareDays, userDataApi } from "../services/plantliveApi";
 import { capturePhoto } from "../utils/nativeCamera";
+import { addDaysIso, isoDate } from "../utils/dates";
+import { prepareImage } from "../utils/image";
+import { requestPhotoConsent } from "../utils/photoConsent";
 
 const careTypes = [
   ["water", "Riego", Droplets], ["fertilize", "Abono", FlaskConical],
@@ -10,25 +13,6 @@ const careTypes = [
 ];
 const labels = Object.fromEntries(careTypes.map(([value, label]) => [value, label]));
 const feedingInterval = (days) => Number(days) > 0 ? `cada ${days} días` : "no abonar";
-const nextDateFrom = (date, days) => {
-  const next = new Date(`${date}T12:00:00`);
-  next.setDate(next.getDate() + Math.max(1, Number(days) || 1));
-  return next.toISOString().slice(0, 10);
-};
-
-const prepareEvolutionPhoto = (file) => new Promise((resolve, reject) => {
-  const image = new Image(), source = URL.createObjectURL(file);
-  image.onload = () => {
-    const scale = Math.min(1, 1100 / Math.max(image.width, image.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(image.width * scale); canvas.height = Math.round(image.height * scale);
-    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-    URL.revokeObjectURL(source);
-    canvas.toBlob((blob) => blob ? resolve({ blob, dataUrl: canvas.toDataURL("image/jpeg", .78) }) : reject(new Error("No se pudo preparar la fotografía.")), "image/jpeg", .78);
-  };
-  image.onerror = () => { URL.revokeObjectURL(source); reject(new Error("No se pudo leer la fotografía.")); };
-  image.src = source;
-});
 
 const EvolutionPhotoActions = ({ onPhoto, notify }) => <div className="evolution-photo-actions"><button type="button" onClick={() => capturePhoto(onPhoto, notify)}><Camera size={15} /> Hacer foto</button><label><ImagePlus size={15} /> Galería<input type="file" accept="image/jpeg,image/png,image/webp" onChange={onPhoto} /></label></div>;
 
@@ -39,34 +23,46 @@ export function PlantModal({ plant, onClose, onUpdate, onRefreshCare, onRemove, 
   const [refreshingCare, setRefreshingCare] = useState(false);
   const [wateringFeedbackOpen, setWateringFeedbackOpen] = useState(false);
   const [savingWatering, setSavingWatering] = useState(false);
-  const [treatment, setTreatment] = useState({ problem: "", product: "", dose: "", date: new Date().toISOString().slice(0, 10) });
+  const [treatment, setTreatment] = useState({ problem: "", product: "", dose: "", date: isoDate() });
   const [analyzingLog, setAnalyzingLog] = useState("");
   const cropDrag = useRef(null);
   const [profileCrop, setProfileCrop] = useState(null);
+  const serverId = plant?.serverId;
+  useEffect(() => { setDraft(plant); }, [plant]);
   useEffect(() => {
-    setDraft(plant);
-    if (plant?.serverId) userDataApi.careHistory(plant.serverId).then(setHistory).catch(() => {});
-  }, [plant]);
+    if (serverId) userDataApi.careHistory(serverId).then(setHistory).catch(() => {});
+  }, [serverId]);
+  useEffect(() => {
+    const closeOnEscape = (event) => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [onClose]);
   if (!draft) return null;
   const change = (values) => {
     setDraft((current) => ({ ...current, ...values }));
     onUpdate(draft.instanceId, values);
   };
   const addCare = async (type) => {
-    const item = await userDataApi.addCare(draft.serverId, { type });
-    setHistory((current) => [item, ...current]);
-    if (type === "water") {
-      const today = new Date().toISOString().slice(0, 10);
-      change({ nextWater: nextDateFrom(today, seasonalCareDays(draft, "riego", new Date())) });
-    }
+    // El riego pregunta por el sustrato para ajustar el intervalo de esta planta.
+    if (type === "water") { setWateringFeedbackOpen(true); return; }
+    try {
+      const item = await userDataApi.addCare(draft.serverId, { type });
+      setHistory((current) => [item, ...current]);
+      const feedDays = seasonalCareDays(draft, "abono");
+      if (type === "fertilize" && feedDays > 0) change({ nextFeed: addDaysIso(isoDate(), feedDays) });
+      if (type === "repot") change({ lastRepot: isoDate() });
+      notify?.("Cuidado registrado.");
+    } catch (error) { notify?.(error.message); }
   };
   const completeTodayWatering = async (moisture) => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = isoDate();
     setSavingWatering(true);
     try {
       await onCompleteWatering({ id: `${draft.instanceId}-water-${today}`, date: today, plant: draft.nickname || draft.nombreComun, plantInstanceId: draft.instanceId }, moisture);
       setWateringFeedbackOpen(false);
+      userDataApi.careHistory(draft.serverId).then(setHistory).catch(() => {});
       notify?.(moisture === "wet" ? "Ampliaremos poco a poco el intervalo." : moisture === "dry" ? "Adelantaremos la próxima revisión." : `${draft.nickname || draft.nombreComun} marcada como regada.`);
+    } catch { /* usePlants ya muestra el error. */
     } finally {
       setSavingWatering(false);
     }
@@ -88,12 +84,13 @@ export function PlantModal({ plant, onClose, onUpdate, onRefreshCare, onRemove, 
         if (!blob) { setUploading(false); notify?.("No se pudo preparar la fotografía. Prueba con una imagen JPG, PNG o WEBP."); return; }
         const previewUrl = canvas.toDataURL("image/jpeg", .72);
         const previousGallery = draft.gallery || [];
-        change({ gallery: [...previousGallery, previewUrl], plantPhoto: draft.plantPhoto || previewUrl });
+        // Vista previa solo en pantalla: se guarda cuando termina la subida.
+        setDraft((current) => ({ ...current, gallery: [...previousGallery, previewUrl], plantPhoto: draft.plantPhoto || previewUrl }));
         try {
           const { url: storedUrl } = await userDataApi.uploadPhoto(new File([blob], "plant.jpg", { type: "image/jpeg" }));
           change({ gallery: [...previousGallery, storedUrl], plantPhoto: draft.plantPhoto || storedUrl });
           notify?.("Fotografía añadida a la galería.");
-        } catch (error) { notify?.(`${error.message || "No se pudo conectar con el almacenamiento."}. La foto se ha añadido y se guardará con la planta.`); }
+        } catch (error) { change({ gallery: [...previousGallery, previewUrl], plantPhoto: draft.plantPhoto || previewUrl }); notify?.(`${error.message || "No se pudo conectar con el almacenamiento."}. La foto se ha añadido y se guardará con la planta.`); }
         finally { setUploading(false); }
       }, "image/jpeg", .78);
     };
@@ -144,6 +141,8 @@ export function PlantModal({ plant, onClose, onUpdate, onRefreshCare, onRemove, 
         lastRepot: draft.lastRepot,
       });
       setDraft(refreshed);
+      notify?.("Cuidados actualizados según tu casa.");
+    } catch (error) { notify?.(error.message);
     } finally {
       setRefreshingCare(false);
     }
@@ -161,7 +160,7 @@ export function PlantModal({ plant, onClose, onUpdate, onRefreshCare, onRemove, 
     event.preventDefault();
     if (!treatment.problem.trim()) return;
     change({ treatments: [{ ...treatment, id: globalThis.crypto?.randomUUID?.() || Date.now() }, ...(draft.treatments || [])] });
-    setTreatment({ problem: "", product: "", dose: "", date: new Date().toISOString().slice(0, 10) });
+    setTreatment({ problem: "", product: "", dose: "", date: isoDate() });
   };
   const addEvolutionPhoto = async (kind, item, event) => {
     const file = event.target.files?.[0]; event.target.value = "";
@@ -169,16 +168,17 @@ export function PlantModal({ plant, onClose, onUpdate, onRefreshCare, onRemove, 
     const key = `${kind}-${item.id}`;
     setAnalyzingLog(key);
     try {
-      const { blob, dataUrl } = await prepareEvolutionPhoto(file);
+      const consent = await requestPhotoConsent();
+      const { blob, dataUrl } = await prepareImage(file);
       const { url } = await userDataApi.uploadPhoto(new File([blob], `${kind}.jpg`, { type: "image/jpeg" }));
       const question = kind === "treatment"
         ? `Analiza esta evolución de ${item.problem}. Indica si observas señales compatibles con alguna plaga o enfermedad, qué debo hacer ahora y qué vigilar. Ten en cuenta el tratamiento: ${item.product || "ninguno indicado"}, dosis: ${item.dose || "no indicada"}. No afirmes un diagnóstico si la foto no basta.`
         : `Analiza la evolución de este esqueje de ${draft.nombreCientifico}, iniciado en ${item.medium} el ${item.startedAt}. Di claramente si parece listo para pasar a tierra, si aún le falta tiempo y qué señales concretas debo esperar. No inventes raíces que no sean visibles.`;
-      const result = await askPlantLive({ pregunta: question, planta: draft.nombreCientifico, contexto: JSON.stringify({ maceta: draft.potSize, sustrato: draft.currentSubstrate }), imagen: dataUrl });
-      const evolution = [...(item.evolution || []), { id: globalThis.crypto?.randomUUID?.() || Date.now(), date: new Date().toISOString().slice(0, 10), url, analysis: result.respuesta }];
+      const result = !consent ? { respuesta: "Foto guardada sin análisis de IA." } : await askPlantLive({ pregunta: question, planta: draft.nombreCientifico, contexto: JSON.stringify({ maceta: draft.potSize, sustrato: draft.currentSubstrate }), imagen: dataUrl });
+      const evolution = [...(item.evolution || []), { id: globalThis.crypto?.randomUUID?.() || Date.now(), date: isoDate(), url, analysis: result.respuesta }];
       const field = kind === "treatment" ? "treatments" : "propagations";
       change({ [field]: (draft[field] || []).map((entry) => entry.id === item.id ? { ...entry, evolution } : entry) });
-      notify?.(kind === "treatment" ? "Evolución analizada y guardada." : "Esqueje analizado y guardado.");
+      notify?.(kind === "treatment" ? "Evolución guardada." : "Esqueje guardado.");
     } catch (error) { notify?.(error.message); }
     finally { setAnalyzingLog(""); }
   };
@@ -199,7 +199,7 @@ export function PlantModal({ plant, onClose, onUpdate, onRefreshCare, onRemove, 
       <label>Último trasplante<input type="date" value={draft.lastRepot || ""} onChange={(event) => change({ lastRepot: event.target.value })} /></label>
     </div>
     <button className="followup-button" onClick={refreshCare} disabled={refreshingCare}><RefreshCw size={16} /> {refreshingCare ? "Analizando condiciones…" : "Actualizar cuidados según mi casa"}</button>
-    <section className="watering-planner"><div className="watering-planner-head"><span><Droplets size={21} /></span><div><h3>Planificar el próximo riego</h3><p>Si el sustrato aún está húmedo, cambia la fecha. El calendario recalculará los siguientes riegos desde el día que elijas.</p></div></div><div className="watering-planner-controls"><label><CalendarDays size={17} /><span>Próxima fecha</span><input type="date" min={new Date().toISOString().slice(0, 10)} value={draft.nextWater || ""} onChange={(event) => change({ nextWater: event.target.value })} /></label><button type="button" onClick={() => setWateringFeedbackOpen(true)}><Droplets size={17} /> La he regado hoy</button></div>{draft.nextWater && <small>Próximo riego planificado: <b>{new Date(`${draft.nextWater}T12:00`).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" })}</b></small>}</section>
+    <section className="watering-planner"><div className="watering-planner-head"><span><Droplets size={21} /></span><div><h3>Planificar el próximo riego</h3><p>Si el sustrato aún está húmedo, cambia la fecha. El calendario recalculará los siguientes riegos desde el día que elijas.</p></div></div><div className="watering-planner-controls"><label><CalendarDays size={17} /><span>Próxima fecha</span><input type="date" min={isoDate()} value={draft.nextWater || ""} onChange={(event) => change({ nextWater: event.target.value })} /></label><button type="button" onClick={() => setWateringFeedbackOpen(true)}><Droplets size={17} /> La he regado hoy</button></div>{draft.nextWater && <small>Próximo riego planificado: <b>{new Date(`${draft.nextWater}T12:00`).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" })}</b></small>}</section>
     <aside className="plant-chat-invite"><span><MessageCircle size={22} /></span><div><b>¿Tienes alguna duda sobre esta planta?</b><p>Pregunta al asistente de PlantLive sobre sus hojas, riego, luz o cuidados. También puedes enviarle una foto y continuar la conversación.</p></div><button type="button" onClick={askAboutPlant}>Preguntar al chatbot</button></aside>
     <div className="care-grid"><div><b>☀️ Luz</b><p>{draft.luz}</p></div><div><b>📍 Ubicación ideal</b><p>{draft.ubicacion}</p></div><div><b>🪴 Sustrato recomendado</b><p>{draft.sustrato}</p></div><div><b>💧 Riego actual</b><p>Revisar aproximadamente cada {seasonalCareDays(draft, "riego")} días. {draft.riegoIndicador || "Comprueba antes la humedad."}</p><small>Verano: {draft.riegoVeranoDias || draft.riegoDias} días · Invierno: {draft.riegoInviernoDias || draft.riegoDias} días</small></div><div><b>🧪 Abono y fertilización</b><p>{draft.fertilizante}.</p><small>Primavera: {feedingInterval(draft.abonoPrimaveraDias ?? draft.abonoDias)} · Verano: {feedingInterval(draft.abonoVeranoDias ?? draft.abonoDias)} · Otoño: {feedingInterval(draft.abonoOtonoDias ?? draft.abonoDias)} · Invierno: {feedingInterval(draft.abonoInviernoDias ?? draft.abonoDias)}.</small>{draft.abonoIndicador && <p>{draft.abonoIndicador}</p>}</div><div><b>🌡️ Ambiente</b><p>{draft.temperatura} · Humedad {draft.humedad}</p></div></div>
     <div className="warning">🐾 {draft.toxicidad}</div>

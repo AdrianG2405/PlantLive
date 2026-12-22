@@ -174,7 +174,36 @@ def valid_new_password(password: str) -> bool:
 
 
 def valid_registration_email(email: str) -> bool:
-    return bool(re.fullmatch(r"[^\s@]+@[^\s@]+\.com", email, flags=re.IGNORECASE))
+    return len(email) <= 255 and bool(re.fullmatch(r"[^\s@]+@[^\s@.]+(\.[^\s@.]+)*\.[a-z]{2,}", email, flags=re.IGNORECASE))
+
+
+def local_today(settings: UserSettings) -> str:
+    """Fecha de hoy en la zona horaria elegida por el usuario."""
+    try:
+        zone = ZoneInfo(settings.timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        zone = ZoneInfo("Europe/Madrid")
+    return datetime.now(zone).date().isoformat()
+
+
+def owned_photo_urls(value):
+    """Recorre los datos de una planta y devuelve las fotos subidas a PlantLive."""
+    if isinstance(value, dict):
+        for nested in value.values():
+            yield from owned_photo_urls(nested)
+    elif isinstance(value, list):
+        for nested in value:
+            yield from owned_photo_urls(nested)
+    elif isinstance(value, str) and ("/storage/v1/object/public/" in value or "/uploads/" in value):
+        yield value
+
+
+def delete_photos(urls, user_id: int) -> None:
+    for photo_url in set(urls):
+        try:
+            delete_plant_photo(photo_url, user_id)
+        except Exception:
+            logger.exception("No se pudo eliminar una fotografía")
 
 
 def get_or_create_settings(db: Session, user_id: int) -> UserSettings:
@@ -198,7 +227,7 @@ def register(datos: dict, request: Request, db: Session = Depends(get_db)):
     if len(name) < 2:
         raise HTTPException(400, "Escribe un nombre de al menos 2 caracteres")
     if not valid_registration_email(email):
-        raise HTTPException(400, "Escribe un correo válido terminado en .com, por ejemplo nombre@gmail.com")
+        raise HTTPException(400, "Escribe un correo válido, por ejemplo nombre@gmail.com")
     if not valid_new_password(password):
         raise HTTPException(400, "La contraseña debe tener al menos 8 caracteres")
     if db.query(User).filter(User.email == email).first():
@@ -346,22 +375,8 @@ def delete_account(datos: dict, db: Session = Depends(get_db), user: User = Depe
     if datos.get("confirmation") != "ELIMINAR" or not verify_password(datos.get("password", ""), user.password_hash):
         raise HTTPException(400, "Confirmación o contraseña incorrectas")
     plants = db.query(UserPlant).filter(UserPlant.user_id == user.id).all()
-    def photo_urls(value):
-        if isinstance(value, dict):
-            for nested in value.values():
-                yield from photo_urls(nested)
-        elif isinstance(value, list):
-            for nested in value:
-                yield from photo_urls(nested)
-        elif isinstance(value, str) and ("/storage/v1/object/public/" in value or "/uploads/" in value):
-            yield value
-
     for row in plants:
-        for photo_url in set(photo_urls(json.loads(row.data))):
-            try:
-                delete_plant_photo(photo_url, user.id)
-            except Exception:
-                logger.exception("No se pudo eliminar una fotografía de la cuenta")
+        delete_photos(owned_photo_urls(json.loads(row.data)), user.id)
     for model in (
         PushSubscription, NotificationDelivery, UserFeedback, ApiUsage, CareEvent, CustomTask, DiagnosisHistory,
         UserPlant, UserSettings, EmailVerificationToken, LegalAcceptance, PasswordResetToken, AuthSession,
@@ -444,7 +459,8 @@ def reset_password(datos: dict, db: Session = Depends(get_db)):
         raise HTTPException(400, "Enlace inválido o contraseña poco segura")
     user = db.query(User).filter(User.id == row.user_id).first()
     user.password_hash = hash_password(password)
-    row.used = True
+    # Un cambio de contraseña invalida también los demás enlaces pendientes.
+    db.query(PasswordResetToken).filter(PasswordResetToken.user_id == user.id).update({"used": True})
     db.query(AuthSession).filter(AuthSession.user_id == user.id).delete()
     db.commit()
     return {"message": "Contraseña actualizada. Ya puedes iniciar sesión."}
@@ -516,6 +532,8 @@ def preguntar(
         if not isinstance(imagen, str) or len(imagen) > 8 * 1024 * 1024:
             raise HTTPException(400, "La imagen es demasiado grande")
         imagen = imagen.split(",", 1)[1] if "," in imagen else imagen
+        if gemini_configured() and not get_or_create_settings(db, user.id).ai_consent:
+            raise HTTPException(403, "Para analizar fotos, acepta el análisis externo en Ajustes")
     today = datetime.utcnow().date()
     daily_limit = int(os.getenv("DAILY_CHAT_LIMIT", "40"))
     used = db.query(ApiUsage).filter(
@@ -544,7 +562,8 @@ def preguntar(
         db.commit()
         return {"respuesta": respuesta}
     except Exception as error:
-        raise HTTPException(502, f"No se pudo responder: {error}") from error
+        logger.exception("Falló el asistente botánico")
+        raise HTTPException(502, "El asistente no está disponible ahora mismo. Inténtalo de nuevo en unos minutos") from error
 
 
 @app.post("/plantas/buscar-ia")
@@ -552,11 +571,23 @@ def buscar_planta_ia(datos: dict, db: Session = Depends(get_db), user: User = De
     consulta = datos.get("consulta", "").strip()
     if len(consulta) < 2:
         raise HTTPException(400, "Escribe el nombre de una planta")
+    if len(consulta) > 120:
+        raise HTTPException(400, "El nombre es demasiado largo")
+    used = db.query(ApiUsage).filter(
+        ApiUsage.user_id == user.id,
+        ApiUsage.operation == "search",
+        ApiUsage.created_at >= datetime.combine(datetime.utcnow().date(), datetime.min.time()),
+    ).count()
+    if used >= int(os.getenv("DAILY_SEARCH_LIMIT", "80")):
+        raise HTTPException(429, "Has alcanzado el límite diario de búsquedas con IA")
     try:
         resultados = buscar_plantas_avanzado(consulta) if gemini_configured() else buscar_plantas_con_ia(consulta)
+        db.add(ApiUsage(user_id=user.id, operation="search", provider="Gemini" if gemini_configured() else "Ollama local"))
+        db.commit()
         return {"resultados": resultados}
     except (ValueError, RuntimeError) as error:
-        raise HTTPException(502, str(error)) from error
+        logger.warning("Búsqueda con IA no disponible: %s", error)
+        raise HTTPException(502, "La búsqueda con IA no está disponible ahora mismo") from error
 
 
 @app.post("/plantas/ficha-ia")
@@ -578,11 +609,13 @@ def ficha_planta_ia(
         raise HTTPException(429, "Has alcanzado el límite diario de fichas de cuidados")
     try:
         if gemini_configured():
+            # Las fotos solo salen a un proveedor externo si el usuario lo ha aceptado.
+            allow_photos = get_or_create_settings(db, user.id).ai_consent
             result = crear_ficha_avanzada(
                 nombre_cientifico,
                 datos.get("nombreComun"),
                 datos.get("contexto"),
-                datos.get("imagenes"),
+                datos.get("imagenes") if allow_photos else None,
             )
             provider = "Gemini"
         else:
@@ -594,7 +627,8 @@ def ficha_planta_ia(
         db.commit()
         return result
     except (ValueError, RuntimeError) as error:
-        raise HTTPException(502, str(error)) from error
+        logger.warning("Ficha con IA no disponible: %s", error)
+        raise HTTPException(502, "No se pudo preparar la ficha ahora mismo") from error
 
 
 @app.post("/diagnosticar")
@@ -655,7 +689,8 @@ def diagnosticar(
             "identifiedPlant": identified_details,
         }
     except Exception as error:
-        raise HTTPException(502, f"No se pudo analizar la imagen: {error}") from error
+        logger.exception("Falló el diagnóstico")
+        raise HTTPException(502, "El análisis no está disponible ahora mismo. Inténtalo de nuevo en unos minutos") from error
 
 
 @app.get("/plantas")
@@ -700,8 +735,13 @@ def delete_user_plant(plant_id: int, db: Session = Depends(get_db), user: User =
     row = db.query(UserPlant).filter(UserPlant.id == plant_id, UserPlant.user_id == user.id).first()
     if not row:
         raise HTTPException(404, "Planta no encontrada")
+    photos = list(owned_photo_urls(json.loads(row.data)))
+    # Sin esto, las tareas de una planta eliminada seguían enviando recordatorios.
+    for model in (CustomTask, CareEvent):
+        db.query(model).filter(model.user_id == user.id, model.plant_id == plant_id).delete(synchronize_session=False)
     db.delete(row)
     db.commit()
+    delete_photos(photos, user.id)
     return {"ok": True}
 
 
@@ -746,12 +786,14 @@ def diagnosis_history(db: Session = Depends(get_db), user: User = Depends(get_cu
 
 @app.get("/user/dashboard")
 def dashboard(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    today = datetime.utcnow().date().isoformat()
+    today = local_today(get_or_create_settings(db, user.id))
     plants = db.query(UserPlant).filter(UserPlant.user_id == user.id).all()
     schedule = []
     plant_names = {}
     for row in plants:
         data = json.loads(row.data)
+        if data.get("collectionStatus") not in (None, "", "active"):
+            continue
         plant_names[row.id] = data.get("nickname") or data.get("nombreComun") or "Tu planta"
         for field, label in (("nextWater", "Riego"), ("nextFeed", "Abonado")):
             if data.get(field):

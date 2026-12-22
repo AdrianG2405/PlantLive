@@ -4,6 +4,8 @@ import { useNavigate } from "react-router-dom";
 import { createCareProfile, diagnosePlant, findPlantPhoto, userDataApi } from "../services/plantliveApi";
 import { trackEvent } from "../utils/analytics";
 import { capturePhoto } from "../utils/nativeCamera";
+import { addDaysIso, isoDate } from "../utils/dates";
+import { prepareImage } from "../utils/image";
 
 export function DiagnosisPage({ plants, addPlant, notify, authenticated }) {
   const navigate = useNavigate();
@@ -24,30 +26,11 @@ export function DiagnosisPage({ plants, addPlant, notify, authenticated }) {
       userDataApi.settings().then((settings) => setAiConsent(settings.aiConsent)).catch(() => {});
     }
   }, [authenticated]);
-  const optimizePhoto = (file) => new Promise((resolve, reject) => {
-    const image = new Image();
-    const url = URL.createObjectURL(file);
-    image.onload = () => {
-      // Keep uploads quick on mobile networks while retaining enough detail for
-      // leaf, pest and substrate analysis.
-      const maxSize = 1024;
-      const scale = Math.min(1, maxSize / Math.max(image.width, image.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(image.width * scale);
-      canvas.height = Math.round(image.height * scale);
-      canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-      URL.revokeObjectURL(url);
-      resolve(canvas.toDataURL("image/jpeg", 0.76));
-    };
-    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error("No se pudo leer la imagen.")); };
-    image.src = url;
-  });
   const loadPhoto = async (event) => {
     const file = event.target.files[0];
     if (!file) return;
-    if (file.size > 8 * 1024 * 1024) return notify("La imagen no puede superar 8 MB.");
     try {
-      const optimized = await optimizePhoto(file);
+      const { dataUrl: optimized } = await prepareImage(file, { max: 1024, quality: .76 });
       setPhotos((current) => [...current, optimized].slice(0, 4));
     }
     catch (error) { notify(error.message); }
@@ -81,12 +64,10 @@ export function DiagnosisPage({ plants, addPlant, notify, authenticated }) {
   };
   const scheduleReview = async () => {
     const plant = plants.find((item) => item.instanceId === plantId);
-    const date = new Date();
-    date.setDate(date.getDate() + 7);
     try {
       await userDataApi.addTask({
         title: `Revisar evolución${plant ? ` de ${plant.nickname}` : ""}`,
-        dueDate: date.toISOString().slice(0, 10),
+        dueDate: addDaysIso(isoDate(), 7),
         plantId: plant?.serverId || null,
         type: "follow-up",
       });
@@ -129,7 +110,7 @@ export function DiagnosisPage({ plants, addPlant, notify, authenticated }) {
         <label className="dropzone"><span className="upload-icon"><ImagePlus size={28} /></span><b>Elegir de la galería</b><small>Añade entre 1 y 4 fotografías</small><input type="file" accept="image/jpeg,image/png,image/webp" onChange={loadPhoto} /></label>
         <button type="button" className="camera-capture" onClick={() => capturePhoto(loadPhoto, notify)}><Camera size={20} /><span><b>Hacer foto ahora</b><small>Abre directamente la cámara trasera</small></span></button>
       </div>
-      {!!photos.length && <div className="diagnosis-photos">{photos.map((item, index) => <button key={index} onClick={() => setPhotos(photos.filter((_, photoIndex) => photoIndex !== index))}><img src={item} alt={`Vista ${index + 1}`} /><span>×</span></button>)}</div>}
+      {!!photos.length && <div className="diagnosis-photos">{photos.map((item, index) => <button key={index} aria-label={`Quitar foto ${index + 1}`} onClick={() => setPhotos(photos.filter((_, photoIndex) => photoIndex !== index))}><img src={item} alt={`Vista ${index + 1}`} /><span>×</span></button>)}</div>}
       <div className="diagnosis-field-group"><div className="diagnosis-panel-head compact"><span>2</span><div><b>Cuéntanos lo que sabes</b><small>Es opcional, pero mejora el análisis</small></div></div><label><span>¿Ya está en tu jardín?</span><select value={plantId} onChange={(event) => setPlantId(event.target.value)}><option value="">No sé qué planta es — identificar con la foto</option>{plants.map((plant) => <option key={plant.instanceId} value={plant.instanceId}>{plant.nickname}</option>)}</select></label><label><span>¿Qué has observado?</span><textarea value={symptoms} onChange={(event) => setSymptoms(event.target.value)} placeholder="Ej. Tiene manchas amarillas desde hace una semana y la riego cada 4 días…" /></label></div>
       <label className="diagnosis-consent"><input type="checkbox" checked={aiConsent} disabled={!authenticated} onChange={(event) => changeConsent(event.target.checked)} /><span><b>Acepto el análisis externo de estas fotografías</b><small>Proveedores tecnológicos especializados las procesarán para identificar la especie y orientar el diagnóstico. La fotografía no se guarda en el historial.</small></span></label>
       <button className="primary diagnosis-button" onClick={diagnose} disabled={loading}>{loading ? <><span className="spinner" /> Identificando y analizando…</> : <><ScanSearch size={19} /> Identificar y analizar mi planta</>}</button>

@@ -6,21 +6,8 @@ import { PlantResult } from "../components/PlantResult";
 import { AddPlantSetup } from "../components/AddPlantSetup";
 import { starterPlants } from "../data/plants";
 import { createCareProfile, findPlantPhoto, searchPlants, userDataApi } from "../services/plantliveApi";
-
-const photoForAnalysis = (file) => new Promise((resolve, reject) => {
-  const image = new Image();
-  const url = URL.createObjectURL(file);
-  image.onload = () => {
-    const scale = Math.min(1, 1000 / Math.max(image.width, image.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(image.width * scale); canvas.height = Math.round(image.height * scale);
-    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-    URL.revokeObjectURL(url);
-    resolve(canvas.toDataURL("image/jpeg", .72));
-  };
-  image.onerror = () => { URL.revokeObjectURL(url); reject(new Error("No se pudo analizar una de las fotografías.")); };
-  image.src = url;
-});
+import { prepareImage, toUploadFile } from "../utils/image";
+import { requestPhotoConsent } from "../utils/photoConsent";
 
 export function HomePage({ addPlant, notify, authenticated }) {
   const navigate = useNavigate();
@@ -55,19 +42,21 @@ export function HomePage({ addPlant, notify, authenticated }) {
     const plant = pendingPlant;
     setAddingId(plant.id);
     try {
-      const [plantUpload, substrateUpload] = await Promise.all([
-        userDataApi.uploadPhoto(setup.plantPhoto.file), userDataApi.uploadPhoto(setup.substratePhoto.file),
-      ]);
-      const analysisPhotos = await Promise.all([photoForAnalysis(setup.plantPhoto.file), photoForAnalysis(setup.substratePhoto.file)]);
-      const context = { tamanoMaceta: setup.potSize, sustratoActual: setup.currentSubstrate, observacion: "La primera foto muestra la planta completa y su maceta; la segunda, la superficie del sustrato. Estimar con prudencia proporción de maceta, retención visible y drenaje sin afirmar lo que no sea observable.", analysisPhotos };
+      const photos = await Promise.all([setup.plantPhoto, setup.substratePhoto].map((photo) => photo ? prepareImage(photo.file) : null));
+      const consent = photos.some(Boolean) && await requestPhotoConsent();
+      const [plantUpload, substrateUpload] = await Promise.all(photos.map((photo, index) =>
+        photo ? userDataApi.uploadPhoto(toUploadFile(photo.blob, index ? "sustrato.jpg" : "planta.jpg")) : null));
+      const analysisPhotos = consent ? photos.filter(Boolean).map((photo) => photo.dataUrl) : undefined;
+      const context = { tamanoMaceta: setup.potSize, sustratoActual: setup.currentSubstrate, observacion: !consent ? undefined : `${photos.map((photo, index) => photo ? ["Una foto muestra la planta completa y su maceta.", "Una foto muestra la superficie del sustrato."][index] : "").join(" ").trim()} Estimar con prudencia proporción de maceta, retención visible y drenaje sin afirmar lo que no sea observable.`, analysisPhotos };
       const completePlant = await createCareProfile(plant, context);
-      await addPlant({ ...completePlant, potSize: setup.potSize, currentSubstrate: setup.currentSubstrate, plantPhoto: plantUpload.url, substratePhoto: substrateUpload.url, gallery: [plantUpload.url] });
+      await addPlant({ ...completePlant, potSize: setup.potSize, currentSubstrate: setup.currentSubstrate, plantPhoto: plantUpload?.url || null, substratePhoto: substrateUpload?.url || null, gallery: plantUpload ? [plantUpload.url] : [] });
+      setPendingPlant(null);
       notify(completePlant.careProfilePending
         ? `${completePlant.nombreComun} se ha añadido con una ficha inicial.`
         : `${completePlant.nombreComun} se ha añadido a tu jardín.`);
       navigate("/plantas");
     } catch (error) { notify(error.message); }
-    finally { setAddingId(""); setPendingPlant(null); }
+    finally { setAddingId(""); }
   };
   const selectStarter = async (plant) => {
     setLoading(true);
@@ -107,5 +96,5 @@ export function HomePage({ addPlant, notify, authenticated }) {
         <Link to="/plantas-guia"><b>Guías por especie</b><span>Busca cuidados para monstera, poto, calatea y más plantas.</span><ArrowRight size={17} /></Link>
       </div>
     </section>
-    <AddPlantSetup plant={pendingPlant} onCancel={() => setPendingPlant(null)} onConfirm={confirmAdd} loading={Boolean(addingId)} /></>;
+    <AddPlantSetup plant={pendingPlant} onCancel={() => setPendingPlant(null)} onConfirm={confirmAdd} notify={notify} loading={Boolean(addingId)} /></>;
 }

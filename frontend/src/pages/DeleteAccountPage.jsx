@@ -7,7 +7,7 @@ import { userDataApi } from "../services/plantliveApi";
 const contact = import.meta.env.VITE_CONTACT_EMAIL || "plantlivesupport@gmail.com";
 
 export function DeleteAccountPage({ notify }) {
-  const { user } = useAuth();
+  const { user, clearSession } = useAuth();
   const [form, setForm] = useState({ password: "", confirmation: "" });
   const [deleting, setDeleting] = useState(false);
 
@@ -17,7 +17,7 @@ export function DeleteAccountPage({ notify }) {
     setDeleting(true);
     try {
       await userDataApi.deleteAccount(form.password, form.confirmation);
-      localStorage.removeItem("plantlive-token");
+      clearSession();
       window.location.assign("/?cuenta-eliminada=1");
     } catch (error) {
       notify(error.message);
