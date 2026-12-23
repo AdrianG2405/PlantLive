@@ -31,7 +31,7 @@ Este documento es una guía conservadora para completar Play Console. Debe coinc
 - Vercel: alojamiento del frontend.
 - Resend: correos de verificación y recuperación.
 - Google Analytics: medición solo tras consentimiento.
-- Google Gemini, Plant.id y Pl@ntNet: análisis solicitado de texto o fotografías cuando el usuario acepta el tratamiento externo.
+- Google Gemini y Pl@ntNet: análisis solicitado de texto o fotografías cuando el usuario acepta el tratamiento externo.
 - Open-Meteo: consulta meteorológica opcional con coordenadas aproximadas.
 
 No declarar que los datos se venden. Para la pregunta «compartidos», confirmar en Play Console si cada proveedor cumple la excepción de proveedor de servicios de Google Play. Si existe duda contractual, declarar el tratamiento de forma conservadora y no ocultarlo.

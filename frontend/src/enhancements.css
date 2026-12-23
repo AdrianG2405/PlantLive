@@ -115,3 +115,11 @@ body:has(:is(.modal-backdrop,.onboarding-backdrop,.profile-crop-backdrop)) .feed
 .chat-step p{margin:0}
 .chat-step button{min-height:44px;padding:0 14px;border:1px solid var(--green-2);border-radius:10px;background:transparent;color:inherit;font-weight:750}
 .chat-step button.main{border:0;background:var(--green-2);color:#fff}
+/* Sin sesión, el chat muestra solo cómo entrar. */
+.chat-gate{flex:1;display:grid;align-content:center;justify-items:center;gap:12px;padding:26px 22px;overflow:auto;text-align:center;color:var(--ink)}
+.chat-gate h2{margin:0;font:27px/1.15 Georgia}
+.chat-gate p{margin:0 0 6px;color:var(--muted);line-height:1.5}
+.chat-gate button{width:100%;min-height:48px;border:1px solid var(--green-2);border-radius:12px;background:transparent;color:inherit;font-weight:750}
+.chat-gate button.main{border:0;background:var(--green-2);color:#fff}
+.chat-gate a{display:inline-flex;align-items:center;min-height:44px;color:inherit;font-weight:700}
+.chat-page-hero .chat-page-note{margin:14px auto 0;font-size:15px}

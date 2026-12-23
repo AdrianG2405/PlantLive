@@ -100,7 +100,7 @@ function App() {
       <Route path="/acceso" element={<AuthPage notify={notify} />} />
       <Route path="/restablecer" element={<ResetPasswordPage notify={notify} />} />
       <Route path="/verificar-email" element={<VerifyEmailPage />} />
-      <Route path="/chatbot" element={<ChatPage />} />
+      <Route path="/chatbot" element={<ChatPage authenticated={Boolean(user)} />} />
       <Route path="/blog" element={<BlogPage />} />
       <Route path="/blog/:slug" element={<BlogArticlePage />} />
       <Route path="/plantas-guia" element={<PlantGuidesPage />} />
