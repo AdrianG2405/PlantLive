@@ -158,3 +158,28 @@ body:has(:is(.modal-backdrop,.onboarding-backdrop,.profile-crop-backdrop)) .feed
 
 /* Compartir el diagnóstico */
 .share-button{width:100%;min-height:46px;justify-content:center;font-size:15px}
+
+/* Plantas tóxicas para mascotas */
+.toxic-page .guide-search{margin:22px 0 8px;min-height:54px;border:2px solid var(--green-2)}
+.toxic-page .guide-search input{min-height:44px;background:transparent;color:var(--ink);font-size:17px}
+.toxic-page .toxic-count{min-height:22px;margin:0 0 8px;font-size:14px}
+.toxic-page .guide-empty a{display:inline-block;margin-top:10px;color:inherit;font-weight:700}
+.toxic-emergency{display:flex;gap:16px;margin:24px 0 34px;padding:20px;border:2px solid #c9543f;border-radius:16px;background:#fdf1ed;color:#5d1f13}
+.toxic-emergency svg{flex:none;color:#b3402b}
+.toxic-emergency h2,.blog-article .toxic-emergency h2{margin:0 0 8px;font:24px Georgia}
+.toxic-emergency ol{margin:0 0 10px;padding-left:20px;line-height:1.6}
+.toxic-emergency li+li{margin-top:6px}
+.blog-article .toxic-emergency p{margin:0;color:inherit;line-height:1.55}
+.toxic-group ul{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0 0;padding:0;list-style:none}
+.toxic-group li{display:grid;grid-template-columns:1fr auto;align-content:start;gap:8px 10px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface,#fff)}
+.toxic-group h3{margin:0;font-size:17px;color:var(--ink)}
+.toxic-group i{font-size:14px;color:var(--muted)}
+.toxic-badge{display:inline-flex;align-items:center;gap:5px;align-self:start;padding:5px 9px;border-radius:99px;font-size:12px;font-weight:800;white-space:nowrap;background:#fff0cc;color:#6b4700}
+.grave .toxic-badge{background:#b3402b;color:#fff}
+.segura .toxic-badge{background:#dff0d8;color:#1d5a37}
+.blog-article .toxic-group p{grid-column:1/-1;margin:0;font-size:15px;line-height:1.5}
+.toxic-links a{display:inline-block;margin-right:16px;padding:4px 0;color:var(--green);font-size:14px;text-underline-offset:3px}
+[data-theme="dark"] .toxic-links a{color:var(--green-text)}
+[data-theme="dark"] .toxic-emergency{background:#34201b;color:#f6d9d1}
+[data-theme="dark"] .toxic-emergency :is(h2,svg){color:#ffb4a2}
+@media(max-width:700px){.toxic-group ul{grid-template-columns:1fr}.toxic-emergency{flex-direction:column;gap:8px}}

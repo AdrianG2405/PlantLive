@@ -96,7 +96,7 @@ export function HomePage({ addPlant, notify, authenticated }) {
         <Link to="/blog/puntas-marrones-hojas"><span aria-hidden="true">🍁</span> Puntas marrones</Link>
         <Link to="/blog/cochinilla-plantas"><span aria-hidden="true">🐛</span> Cochinilla</Link>
       </nav>
-      <p className="home-more"><Link to="/blog">Todas las guías <ArrowRight size={16} /></Link><Link to="/plantas-guia">Fichas por planta <ArrowRight size={16} /></Link></p>
+      <p className="home-more"><Link to="/blog">Todas las guías <ArrowRight size={16} /></Link><Link to="/plantas-guia">Fichas por planta <ArrowRight size={16} /></Link><Link to="/plantas-toxicas-gatos-perros">¿Es tóxica para mi mascota? <ArrowRight size={16} /></Link></p>
     </section>
     <AddPlantSetup plant={pendingPlant} onCancel={() => setPendingPlant(null)} onConfirm={confirmAdd} notify={notify} loading={Boolean(addingId)} /></>;
 }

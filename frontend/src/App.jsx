@@ -30,6 +30,7 @@ import { TermsPage } from "./pages/TermsPage";
 import { VerifyEmailPage } from "./pages/VerifyEmailPage";
 import { ChatPage } from "./pages/ChatPage";
 import { BlogArticlePage, BlogPage } from "./pages/BlogPage";
+import { PetToxicityPage } from "./pages/PetToxicityPage";
 import { PlantGuidePage, PlantGuidesPage } from "./pages/PlantGuidesPage";
 import { DeleteAccountPage } from "./pages/DeleteAccountPage";
 import { SeoLandingPage } from "./pages/SeoLandingPage";
@@ -105,6 +106,7 @@ function App() {
       <Route path="/blog/:slug" element={<BlogArticlePage />} />
       <Route path="/plantas-guia" element={<PlantGuidesPage />} />
       <Route path="/plantas-guia/:slug" element={<PlantGuidePage />} />
+      <Route path="/plantas-toxicas-gatos-perros" element={<PetToxicityPage />} />
       <Route path="/:slug" element={<SeoLandingPage />} />
       <Route path="/eliminar-cuenta" element={<DeleteAccountPage notify={notify} />} />
       <Route path="*" element={<Navigate to="/" replace />} />

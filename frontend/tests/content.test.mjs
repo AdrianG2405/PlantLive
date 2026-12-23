@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { articleDetails } from "../src/data/articleDetails.js";
 import { articleBySlug, blogArticles } from "../src/data/blogArticles.js";
 import { diagnosisInfo } from "../src/data/diagnosisInfo.js";
+import { petToxicity, searchToxicPlants, toxicLevels, toxicPlants } from "../src/data/petToxicity.js";
 import { plantGuides } from "../src/data/plantGuides.js";
 import { seoLandingPages } from "../src/data/seoLandingPages.js";
 import { diagnosisShareText, SHARE_URL } from "../src/utils/share.js";
@@ -12,6 +13,7 @@ import { clearDraft, readDraft, saveDraft } from "../src/utils/photoDraft.js";
 test("todas las guías públicas están en el sitemap y no se repiten", async () => {
   const sitemap = await readFile(new URL("../public/sitemap.xml", import.meta.url), "utf8");
   const paths = [
+    petToxicity.path,
     ...blogArticles.map((item) => `/blog/${item.slug}`),
     ...plantGuides.map((item) => `/plantas-guia/${item.slug}`),
     ...seoLandingPages.map((item) => `/${item.slug}`),
@@ -63,4 +65,19 @@ test("el texto para compartir es corto, lleva el enlace y no incluye el resto de
   assert.ok(!text.includes("detalle que no se comparte"));
   assert.ok(text.length < 480, String(text.length));
   assert.ok(diagnosisShareText([{ title: "Resultado del análisis", text: "x" }]).endsWith(SHARE_URL));
+});
+
+test("el buscador de plantas tóxicas encuentra por nombre común, sin tildes y no mezcla especies", () => {
+  assert.equal(new Set(toxicPlants.map((item) => item.slug)).size, toxicPlants.length);
+  for (const item of toxicPlants) {
+    assert.ok(toxicLevels.some((level) => level.id === item.level), item.name);
+    if (item.guide) assert.ok(plantGuides.some((guide) => guide.slug === item.guide), item.guide);
+  }
+  const levels = (query) => searchToxicPlants(query).map((item) => item.level).sort();
+  assert.deepEqual(levels("Costilla de Adán"), ["toxica"]);
+  assert.deepEqual(levels("CALATEA"), ["segura"]);
+  assert.deepEqual(levels("planta del dinero"), ["segura", "toxica"]);
+  assert.deepEqual(levels("bambu"), ["segura", "toxica"]);
+  assert.deepEqual(levels("azucena"), ["grave"]);
+  assert.deepEqual(levels("zzzz"), []);
 });

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { articleBySlug } from "../data/blogArticles";
 import { diagnosisInfo, diagnosisSchema } from "../data/diagnosisInfo";
+import { petToxicity, petToxicitySchema } from "../data/petToxicity";
 import { plantGuideBySlug } from "../data/plantGuides";
 import { seoLandingPageBySlug } from "../data/seoLandingPages";
 
@@ -14,6 +15,7 @@ const DEFAULT = {
 const pages = {
   "/": DEFAULT,
   "/diagnostico": { title: `${diagnosisInfo.title} · PlantLive`, description: diagnosisInfo.description },
+  [petToxicity.path]: { title: `${petToxicity.title} · PlantLive`, description: petToxicity.description },
   "/chatbot": { title: "Preguntas sobre plantas: asistente de cuidados · PlantLive", description: "Pregunta cómo cuidar una planta: riego, luz, hojas amarillas, abono, sustrato, plagas, trasplante y propagación." },
   "/blog": { title: "Consejos y guías para cuidar plantas · PlantLive", description: "Respuestas sobre plantas de interior, hojas amarillas, riego, luz, plagas, sustrato, abono, trasplantes y propagación." },
   "/plantas-guia": { title: "Plantas: fichas, nombres y cuidados por especie · PlantLive", description: "Busca fichas de plantas con información sobre nombres, riego, luz, sustrato, abono y problemas frecuentes." },
@@ -61,13 +63,13 @@ export function SeoManager() {
     // La versión estática describe solo la primera página abierta: se retira para no duplicar datos.
     document.getElementById("plantlive-structured-data")?.remove();
     if (plant || article || landing || pathname !== "/") document.getElementById("plantlive-static-structured-data")?.remove();
-    const diagnosis = pathname === "/diagnostico";
-    if (plant || article || landing || diagnosis) {
+    const ownSchema = { "/diagnostico": diagnosisSchema, [petToxicity.path]: petToxicitySchema }[pathname];
+    if (plant || article || landing || ownSchema) {
       const structured = document.createElement("script");
       structured.id = "plantlive-structured-data";
       structured.type = "application/ld+json";
       const subject = landing || plant || article;
-      structured.text = JSON.stringify({ "@context": "https://schema.org", "@graph": diagnosis ? diagnosisSchema(SITE) : [
+      structured.text = JSON.stringify({ "@context": "https://schema.org", "@graph": ownSchema ? ownSchema(SITE) : [
         { "@type": "Article", headline: subject.title, description: subject.description, mainEntityOfPage: canonicalUrl, ...(subject.updated ? { datePublished: subject.published, dateModified: subject.updated } : {}), author: { "@type": "Organization", name: "PlantLive", alternateName: "Plant Live", url: SITE }, ...(plant ? { about: { "@type": "Thing", name: plant.commonName, alternateName: [plant.scientificName, ...plant.aliases] } } : {}), inLanguage: "es" },
         ...((landing?.faqs || plant?.faqs) ? [{ "@type": "FAQPage", mainEntity: (landing?.faqs || plant.faqs).map(([question, answer]) => ({ "@type": "Question", name: question, acceptedAnswer: { "@type": "Answer", text: answer } })) }] : []),
       ] });
