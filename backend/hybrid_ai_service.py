@@ -1,12 +1,22 @@
 import json
+import logging
 import os
+import time
 import urllib.error
-import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 PLANT_ID_URL = "https://plant.id/api/v3"
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+logger = logging.getLogger("plantlive")
+
+
+class ExternalApiError(RuntimeError):
+    """Fallo de un proveedor externo; status es 0 si no hubo respuesta."""
+
+    def __init__(self, message: str, status: int = 0):
+        super().__init__(message)
+        self.status = status
 
 
 def advanced_ai_configured() -> bool:
@@ -19,7 +29,6 @@ def gemini_configured() -> bool:
 
 
 def buscar_plantas_avanzado(consulta: str) -> list[dict]:
-    model = os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.6-flash"
     prompt = f"""Actúa como responsable del catálogo de un vivero español.
 El usuario busca: {consulta!r}
 
@@ -42,8 +51,7 @@ viveros españoles y utilidad para la búsqueda, nunca por observaciones silvest
             "thinkingConfig": {"thinkingLevel": "minimal"},
         },
     }
-    query = urllib.parse.urlencode({"key": os.environ["GEMINI_API_KEY"]})
-    response = _post_json(f"{GEMINI_URL}/{model}:generateContent?{query}", payload, {}, 60)
+    response = _gemini_generate(payload, 60)
     candidates = response.get("candidates", [])
     parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
     text = "".join(part.get("text", "") for part in parts).strip()
@@ -67,9 +75,30 @@ def _post_json(url: str, payload: dict, headers: dict, timeout: int = 75) -> dic
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
         detail = error.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"API externa respondió {error.code}: {detail[:300]}") from error
+        raise ExternalApiError(f"API externa respondió {error.code}: {detail[:300]}", error.code) from error
     except urllib.error.URLError as error:
-        raise RuntimeError("No se pudo conectar con el análisis avanzado") from error
+        raise ExternalApiError("No se pudo conectar con el análisis avanzado") from error
+
+
+def _gemini_generate(payload: dict, timeout: int) -> dict:
+    """Llama a Gemini; si está saturado, reintenta y después usa un modelo de reserva."""
+    model = os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.6-flash"
+    fallback = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite").strip()
+    attempts = [model, model] + ([fallback] if fallback and fallback != model else [])
+    headers = {"x-goog-api-key": os.environ["GEMINI_API_KEY"]}
+    deadline = time.monotonic() + timeout
+    for index, name in enumerate(attempts):
+        remaining = max(5, int(deadline - time.monotonic()))
+        try:
+            return _post_json(f"{GEMINI_URL}/{name}:generateContent", payload, headers, remaining)
+        except ExternalApiError as error:
+            # Una clave o petición incorrecta no se arregla repitiendo.
+            temporary = error.status in {0, 429, 500, 502, 503, 504}
+            if not temporary or index == len(attempts) - 1 or deadline - time.monotonic() < 5:
+                raise
+            logger.warning("Gemini (%s) no disponible [%s]; nuevo intento", name, error.status)
+            time.sleep(1.5)
+    raise RuntimeError("Gemini no está disponible")
 
 
 def _plant_id_analysis(images_base64: list[str]) -> dict:
@@ -113,7 +142,6 @@ def _compact_plant_id(raw: dict) -> dict:
 
 
 def _gemini_diagnosis(images_base64: list[str], context: dict, planta: str | None, sintomas: str | None) -> str:
-    model = os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.6-flash"
     prompt = f"""Eres PlantLive, especialista prudente en botánica.
 Analiza la foto junto con el clasificador especializado Plant.id.
 Planta indicada: {planta or "ninguna"}
@@ -149,8 +177,7 @@ En QUÉ VIGILAR explica qué cambios justificarían actuar o pedir otra fotograf
             "thinkingConfig": {"thinkingLevel": "minimal"},
         },
     }
-    query = urllib.parse.urlencode({"key": os.environ["GEMINI_API_KEY"]})
-    response = _post_json(f"{GEMINI_URL}/{model}:generateContent?{query}", payload, {}, 90)
+    response = _gemini_generate(payload, 90)
     candidates = response.get("candidates", [])
     parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
     text = "".join(part.get("text", "") for part in parts).strip()
@@ -159,7 +186,6 @@ En QUÉ VIGILAR explica qué cambios justificarían actuar o pedir otra fotograf
     return text.replace("**", "").strip()
 
 def crear_ficha_avanzada(nombre_cientifico: str, nombre_comun: str | None = None, contexto: dict | None = None, imagenes: list[str] | None = None) -> dict:
-    model = os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.6-flash"
     prompt = f"""Prepara una ficha hortícola prudente y específica para:
 Nombre científico: {nombre_cientifico}
 Nombre común: {nombre_comun or "no indicado"}
@@ -192,8 +218,7 @@ humedad, peso de maceta o señal comprobar antes de regar."""
             "thinkingConfig": {"thinkingLevel": "minimal"},
         },
     }
-    query = urllib.parse.urlencode({"key": os.environ["GEMINI_API_KEY"]})
-    response = _post_json(f"{GEMINI_URL}/{model}:generateContent?{query}", payload, {}, 60)
+    response = _gemini_generate(payload, 60)
     candidates = response.get("candidates", [])
     parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
     text = "".join(part.get("text", "") for part in parts).strip()
@@ -219,7 +244,6 @@ def preguntar_avanzado(
     historial: list[dict] | None = None,
     imagen: str | None = None,
 ) -> str:
-    model = os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.6-flash"
     previous = [
         {
             "role": "model" if item.get("role") == "assistant" else "user",
@@ -247,8 +271,7 @@ proceda."""
             "thinkingConfig": {"thinkingLevel": "minimal"},
         },
     }
-    query = urllib.parse.urlencode({"key": os.environ["GEMINI_API_KEY"]})
-    response = _post_json(f"{GEMINI_URL}/{model}:generateContent?{query}", payload, {}, 60)
+    response = _gemini_generate(payload, 60)
     candidates = response.get("candidates", [])
     parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
     text = "".join(part.get("text", "") for part in parts).strip()
