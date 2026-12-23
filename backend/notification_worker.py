@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from email.message import EmailMessage
 from zoneinfo import ZoneInfo
 
-from pywebpush import webpush
+from pywebpush import WebPushException, webpush
 from sqlalchemy import Text, cast, func, or_
 from sqlalchemy.dialects.postgresql import JSON
 from sqlalchemy.exc import SQLAlchemyError
@@ -32,6 +32,17 @@ def send_push(subscription: PushSubscription, title: str, body: str) -> None:
     )
 
 
+def drop_if_gone(db, subscription: PushSubscription, error: Exception) -> bool:
+    """Olvida el dispositivo si su servicio de avisos responde que ya no existe."""
+    response = error.response if isinstance(error, WebPushException) else None
+    if response is None or response.status_code not in (404, 410):
+        return False
+    logger.info("Se retira la suscripción %s: el dispositivo ya no acepta avisos", subscription.id)
+    db.delete(subscription)
+    db.flush()
+    return True
+
+
 def send_email(user: User, title: str, body: str) -> bool:
     if os.getenv("RESEND_API_KEY"):
         return send_resend_email(user.email, title, f"<h2>{html.escape(title)}</h2><p>{html.escape(body)}</p>")
@@ -48,7 +59,7 @@ def send_email(user: User, title: str, body: str) -> bool:
 
 
 def send_test_push(user_id: int) -> dict[str, int]:
-    db, sent, failed = SessionLocal(), 0, 0
+    db, sent, failed, gone = SessionLocal(), 0, 0, 0
     try:
         subscriptions = db.query(PushSubscription).filter(PushSubscription.user_id == user_id).all()
         for subscription in subscriptions:
@@ -59,10 +70,14 @@ def send_test_push(user_id: int) -> dict[str, int]:
                     "Los avisos están conectados correctamente.",
                 )
                 sent += 1
-            except Exception:
+            except Exception as error:
+                if drop_if_gone(db, subscription, error):
+                    gone += 1
+                    continue
                 failed += 1
                 logger.exception("Falló la prueba push de la suscripción %s", subscription.id)
-        return {"sent": sent, "failed": failed, "subscriptions": len(subscriptions)}
+        db.commit()
+        return {"sent": sent, "failed": failed, "subscriptions": len(subscriptions) - gone}
     finally:
         db.close()
 
@@ -149,7 +164,9 @@ def run_once() -> dict[str, int]:
                             send_push(subscription, title, reminder)
                             sent += 1
                             delivered_now = True
-                        except Exception:
+                        except Exception as error:
+                            if drop_if_gone(db, subscription, error):
+                                continue
                             failed += 1
                             logger.exception("No se pudo enviar el aviso push de la suscripción %s", subscription.id)
                             continue

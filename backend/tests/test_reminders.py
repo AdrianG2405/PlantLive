@@ -4,10 +4,12 @@ import sys
 import unittest
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from pywebpush import WebPushException
 from sqlalchemy import create_engine, event
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import sessionmaker
@@ -76,6 +78,48 @@ class ReminderTests(unittest.TestCase):
         with self.assertLogs("plantlive.notifications", "ERROR"):
             result, messages, _ = self.run_worker()
         self.assertEqual((result["failed"], messages), (1, ["Revisa el riego de Aloe"]))
+
+    def push_failing_with(self, status, action):
+        """Un dispositivo falla con ese código y el otro funciona."""
+        calls = []
+
+        def push(subscription, title, body):
+            calls.append(subscription.endpoint)
+            if subscription.endpoint.endswith("/roto"):
+                raise WebPushException("fallo", response=SimpleNamespace(status_code=status, text=""))
+
+        with patch.object(worker, "SessionLocal", self.make), patch.object(worker, "send_push", push):
+            result = action()
+        db = self.make()
+        left = [row.endpoint for row in db.query(PushSubscription).order_by(PushSubscription.id)]
+        db.close()
+        return result, calls, left
+
+    def add_broken_device(self, plants):
+        self.add_user("e@example.com", plants)
+        db = self.make()
+        db.add(PushSubscription(user_id=1, endpoint="https://push/roto", p256dh="p", auth="a"))
+        db.commit()
+        db.close()
+
+    def test_forgets_devices_that_no_longer_exist(self):
+        self.add_broken_device([{"nextWater": "2020-01-01", "nextFeed": "2020-01-01"}])
+        result, calls, left = self.push_failing_with(410, worker.run_once)
+        self.assertEqual(result, {"sent": 2, "failed": 0})
+        self.assertEqual(calls.count("https://push/roto"), 1)
+        self.assertEqual(left, ["https://push/e@example.com"])
+
+    def test_keeps_devices_after_a_temporary_failure(self):
+        self.add_broken_device([{"nextWater": "2020-01-01"}])
+        with self.assertLogs("plantlive.notifications", "ERROR"):
+            result, _, left = self.push_failing_with(503, worker.run_once)
+        self.assertEqual((result, len(left)), ({"sent": 1, "failed": 1}, 2))
+
+    def test_the_test_notification_also_forgets_them(self):
+        self.add_broken_device([])
+        result, _, left = self.push_failing_with(404, lambda: worker.send_test_push(1))
+        self.assertEqual(result, {"sent": 1, "failed": 0, "subscriptions": 1})
+        self.assertEqual(left, ["https://push/e@example.com"])
 
     def test_uses_postgres_json_in_production(self):
         class FakeSession:
