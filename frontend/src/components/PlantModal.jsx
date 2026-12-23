@@ -90,7 +90,11 @@ export function PlantModal({ plant, onClose, onUpdate, onRefreshCare, onRemove, 
           const { url: storedUrl } = await userDataApi.uploadPhoto(new File([blob], "plant.jpg", { type: "image/jpeg" }));
           change({ gallery: [...previousGallery, storedUrl], plantPhoto: draft.plantPhoto || storedUrl });
           notify?.("Fotografía añadida a la galería.");
-        } catch (error) { change({ gallery: [...previousGallery, previewUrl], plantPhoto: draft.plantPhoto || previewUrl }); notify?.(`${error.message || "No se pudo conectar con el almacenamiento."}. La foto se ha añadido y se guardará con la planta.`); }
+        } catch {
+          // Nunca se guarda la foto dentro de la ficha: cada lectura de la planta la descargaría entera.
+          setDraft((current) => ({ ...current, gallery: previousGallery, plantPhoto: draft.plantPhoto }));
+          notify?.("Ahora mismo no se ha podido guardar la foto. Inténtalo de nuevo más tarde.");
+        }
         finally { setUploading(false); }
       }, "image/jpeg", .78);
     };

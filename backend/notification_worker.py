@@ -9,6 +9,9 @@ from email.message import EmailMessage
 from zoneinfo import ZoneInfo
 
 from pywebpush import webpush
+from sqlalchemy import Text, cast, func, or_
+from sqlalchemy.dialects.postgresql import JSON
+from sqlalchemy.exc import SQLAlchemyError
 
 from database import SessionLocal
 from email_service import send_email as send_resend_email
@@ -64,11 +67,48 @@ def send_test_push(user_id: int) -> dict[str, int]:
         db.close()
 
 
+def plant_field(db, name: str):
+    """Extrae un dato de la ficha dentro de la base de datos, sin descargarla entera."""
+    if db.get_bind().dialect.name == "sqlite":
+        return func.json_extract(UserPlant.data, f"$.{name}")
+    return cast(UserPlant.data, JSON)[name].astext
+
+
+def due_plant_reminders(db, user_id: int, today: str) -> list[tuple[str, str]]:
+    # Este proceso se repite cada pocos minutos: las fichas pueden llevar fotos incrustadas
+    # y leerlas completas agotó la transferencia mensual de la base de datos.
+    water, feed = plant_field(db, "nextWater"), plant_field(db, "nextFeed")
+    status = func.coalesce(plant_field(db, "collectionStatus"), "")
+    rows = db.query(
+        UserPlant.id, water, feed, plant_field(db, "nickname"), plant_field(db, "nombreComun"),
+    ).filter(
+        UserPlant.user_id == user_id,
+        status.in_(["", "active"]),
+        or_(cast(water, Text).between("1", today), cast(feed, Text).between("1", today)),
+    ).order_by(UserPlant.id).all()
+    reminders = []
+    for plant_id, next_water, next_feed, nickname, common_name in rows:
+        name = nickname or common_name or "Tu planta"
+        if next_water and next_water <= today:
+            reminders.append((f"water:{plant_id}:{next_water}", f"Revisa el riego de {name}"))
+        if next_feed and next_feed <= today:
+            reminders.append((f"feed:{plant_id}:{next_feed}", f"Es momento de abonar {name}"))
+    return reminders
+
+
 def run_once() -> dict[str, int]:
     db, sent, failed = SessionLocal(), 0, 0
     try:
         now_utc = datetime.now(timezone.utc)
+        email_enabled = os.getenv("EMAIL_REMINDERS_ENABLED", "false").lower() == "true"
+        push_users = {
+            user_id for (user_id,) in db.query(PushSubscription.user_id).distinct()
+        } if os.getenv("VAPID_PRIVATE_KEY") else set()
         for settings in db.query(UserSettings).all():
+            # Sin un medio para avisar no hace falta consultar nada más.
+            if not (settings.push_notifications and settings.user_id in push_users) \
+                    and not (settings.email_notifications and email_enabled):
+                continue
             try:
                 local_now = now_utc.astimezone(ZoneInfo(settings.timezone))
             except Exception:
@@ -88,20 +128,13 @@ def run_once() -> dict[str, int]:
                 CustomTask.due_date <= today,
             ).all()
             reminders.extend((f"task:{task.id}", task.title) for task in tasks)
-            for plant in db.query(UserPlant).filter(UserPlant.user_id == user.id).all():
-                try:
-                    data = json.loads(plant.data)
-                except (TypeError, json.JSONDecodeError):
-                    failed += 1
-                    logger.exception("Datos inválidos en la planta %s", plant.id)
-                    continue
-                if data.get("collectionStatus") not in (None, "", "active"):
-                    continue
-                name = data.get("nickname") or data.get("nombreComun") or "Tu planta"
-                if data.get("nextWater") and data["nextWater"] <= today:
-                    reminders.append((f"water:{plant.id}:{data['nextWater']}", f"Revisa el riego de {name}"))
-                if data.get("nextFeed") and data["nextFeed"] <= today:
-                    reminders.append((f"feed:{plant.id}:{data['nextFeed']}", f"Es momento de abonar {name}"))
+            try:
+                reminders.extend(due_plant_reminders(db, user.id, today))
+            except SQLAlchemyError:
+                db.rollback()
+                failed += 1
+                logger.exception("No se pudieron leer las plantas del usuario %s", user.id)
+                continue
             for reminder_key, reminder in reminders:
                 if db.query(NotificationDelivery).filter(
                     NotificationDelivery.user_id == user.id,

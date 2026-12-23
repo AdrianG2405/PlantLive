@@ -170,9 +170,17 @@ def health():
     }
 
 
+database_checked_at = 0.0
+
+
 @app.get("/ready")
-def readiness(db: Session = Depends(get_db)):
-    db.execute(sql_text("SELECT 1"))
+def readiness():
+    # Render pregunta cada pocos segundos: basta con comprobar la base una vez por minuto.
+    global database_checked_at
+    if not database_checked_at or time.monotonic() - database_checked_at > 60:
+        with engine.connect() as connection:
+            connection.execute(sql_text("SELECT 1"))
+        database_checked_at = time.monotonic()
     return {"status": "ready", "database": "ok"}
 
 
