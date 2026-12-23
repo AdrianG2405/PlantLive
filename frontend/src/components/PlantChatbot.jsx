@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Bot, Camera, ImagePlus, Leaf, Send, Trash2, X } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-import { askPlantLive } from "../services/plantliveApi";
+import { useLocation, useNavigate } from "react-router-dom";
+import { askPlantLive, userDataApi } from "../services/plantliveApi";
 import { trackEvent } from "../utils/analytics";
 import { prepareImage } from "../utils/image";
 import { capturePhoto } from "../utils/nativeCamera";
-import { requestPhotoConsent } from "../utils/photoConsent";
+import { saveDraft } from "../utils/photoDraft";
 
 const welcome = {
   role: "assistant",
@@ -14,14 +14,29 @@ const welcome = {
 
 export function PlantChatbot({ plants, authenticated, notify }) {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([welcome]);
   const [question, setQuestion] = useState("");
   const [plantId, setPlantId] = useState("");
   const [image, setImage] = useState("");
   const [loading, setLoading] = useState(false);
+  // Lo que falta para poder enviar: "account" (iniciar sesión) o "consent" (permiso para la foto).
+  const [pending, setPending] = useState("");
+  const [slow, setSlow] = useState(false);
   const messagesEnd = useRef(null);
-  useEffect(() => { messagesEnd.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [messages, loading, open]);
+  const resume = useRef(false);
+  useEffect(() => {
+    if (!authenticated || !resume.current) return;
+    resume.current = false;
+    setOpen(true);
+  }, [authenticated]);
+  useEffect(() => {
+    if (!loading) return undefined;
+    const timer = window.setTimeout(() => setSlow(true), 12000);
+    return () => { window.clearTimeout(timer); setSlow(false); };
+  }, [loading]);
+  useEffect(() => { messagesEnd.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [messages, loading, open, pending]);
 
   useEffect(() => {
     const openForPlant = (event) => {
@@ -41,24 +56,44 @@ export function PlantChatbot({ plants, authenticated, notify }) {
     catch (error) { notify(error.message); }
   };
 
+  const goToAccount = (mode) => {
+    resume.current = true;
+    setPending(""); setOpen(false);
+    navigate("/acceso", { state: { from: "/chatbot", mode } });
+  };
+  const analyzeAsGuest = () => {
+    saveDraft({ photos: [image], symptoms: question.trim(), diagnosis: "", identifiedPlant: null });
+    setPending(""); setOpen(false); setImage("");
+    if (pathname === "/diagnostico") window.location.reload();
+    else navigate("/diagnostico");
+  };
+  const acceptConsent = async () => {
+    try {
+      await userDataApi.updateSettings({ aiConsent: true });
+      setPending("");
+      await send();
+    } catch (error) { reply(error.message); }
+  };
+  // Los avisos se muestran dentro del chat, donde no los tapa la propia ventana.
+  const reply = (content) => setMessages((current) => [...current, { role: "assistant", content, notice: true }]);
+
   const send = async (event) => {
     event?.preventDefault();
     const text = question.trim() || (image ? "¿Qué observas en esta planta?" : "");
     if (!text || loading) return;
-    if (!authenticated) {
-      notify("Inicia sesión para preguntar al asistente botánico.");
-      navigate("/acceso", { state: { from: "/" } });
-      return;
-    }
+    if (!authenticated) { setPending("account"); return; }
+    setLoading(true);
     if (image) {
-      try { if (!await requestPhotoConsent()) return; } catch (error) { notify(error.message); return; }
+      try {
+        if (!(await userDataApi.settings()).aiConsent) { setPending("consent"); setLoading(false); return; }
+      } catch (error) { reply(error.message); setLoading(false); return; }
     }
+    setPending("");
     const plant = plants.find((item) => item.instanceId === plantId);
     const userMessage = { role: "user", content: text, image };
     const nextMessages = [...messages, userMessage];
     setMessages(nextMessages);
     setQuestion("");
-    setLoading(true);
     try {
       const data = await askPlantLive({
         pregunta: text,
@@ -74,17 +109,16 @@ export function PlantChatbot({ plants, authenticated, notify }) {
           proximoAbono: plant.nextFeed,
         }) : undefined,
         // Solo el texto: reenviar las fotos anteriores hacía lento cada mensaje.
-        historial: nextMessages.slice(1, -1).slice(-6).map(({ role, content }) => ({ role, content })),
+        historial: nextMessages.slice(1, -1).filter((message) => !message.notice).slice(-6).map(({ role, content }) => ({ role, content })),
         imagen: image || undefined,
       });
       setMessages((current) => [...current, { role: "assistant", content: data.respuesta }]);
       trackEvent("chatbot_question_answered", { has_plant_context: Boolean(plant), has_image: Boolean(image) });
     } catch (error) {
-      notify(error.message);
-      setMessages((current) => [...current, {
-        role: "assistant",
-        content: "No he podido responder en este momento. Inténtalo de nuevo dentro de unos segundos.",
-      }]);
+      // La pregunta vuelve al cuadro de texto y la foto sigue adjunta para reenviarlas.
+      setMessages((current) => current.filter((message) => message !== userMessage));
+      setQuestion((current) => current || text);
+      reply(`${error.message.replace(/\.$/, "")}. No se ha perdido nada: pulsa enviar para probar otra vez.`);
     } finally {
       setLoading(false);
     }
@@ -104,6 +138,9 @@ export function PlantChatbot({ plants, authenticated, notify }) {
       <div className="chat-messages">
         {messages.map((message, index) => <div key={index} className={`chat-message ${message.role}`}>{message.image && <img className="chat-message-image" src={message.image} alt="Imagen enviada al asistente" />}{message.content}</div>)}
         {loading && <div className="chat-message assistant chat-typing"><i /><i /><i /></div>}
+        {loading && slow && <div className="chat-message assistant">Hay mucha demanda y tardo más de lo normal. Dame un minuto…</div>}
+        {pending === "account" && !authenticated && <div className="chat-message assistant chat-step" role="alert"><p>Para chatear necesitas una cuenta gratuita. Si ya la tienes, entra y podrás enviar {image ? "tu mensaje y tu foto" : "tu mensaje"} sin repetirlo.</p><button type="button" className="main" onClick={() => goToAccount("register")}>Crear cuenta gratis</button><button type="button" onClick={() => goToAccount("login")}>Ya tengo cuenta</button>{image && <button type="button" onClick={analyzeAsGuest}>Analizar la foto sin cuenta</button>}</div>}
+        {pending === "consent" && <div className="chat-message assistant chat-step" role="alert"><p>Para ver tu foto, la enviamos a la IA de Google (Gemini). ¿Lo aceptas? Puedes cambiarlo en Ajustes.</p><button type="button" className="main" onClick={acceptConsent}>Aceptar y enviar</button><button type="button" onClick={() => setPending("")}>Ahora no</button></div>}
         <div ref={messagesEnd} />
       </div>
       {messages.length === 1 && <button className="chat-suggestion" onClick={() => setQuestion("¿Puedo pasar mi lucky bamboo de agua a tierra?")}>¿Puedo pasar mi lucky bamboo a tierra?</button>}

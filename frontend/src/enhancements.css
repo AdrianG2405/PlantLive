@@ -109,3 +109,9 @@ body:has(:is(.modal-backdrop,.onboarding-backdrop,.profile-crop-backdrop)) .feed
 .analysis-failure p{margin:6px 0 0;color:inherit;line-height:1.5}
 .analysis-failure button{min-height:44px;margin-top:12px;padding:0 18px;border:0;border-radius:10px;background:#153f31;color:#fff;font-weight:750}
 [data-theme="dark"] .analysis-failure{background:#33270f;color:#ffe9c2}
+/* Los avisos quedaban tapados por el chat y por las ventanas abiertas. */
+.notice{z-index:80}
+.chat-step{display:grid;gap:8px;white-space:normal}
+.chat-step p{margin:0}
+.chat-step button{min-height:44px;padding:0 14px;border:1px solid var(--green-2);border-radius:10px;background:transparent;color:inherit;font-weight:750}
+.chat-step button.main{border:0;background:var(--green-2);color:#fff}
