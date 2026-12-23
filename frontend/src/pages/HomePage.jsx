@@ -83,31 +83,20 @@ export function HomePage({ addPlant, notify, authenticated }) {
   };
 
   return <><section className="hero"><div><span className="eyebrow"><Sparkles size={14} /> TU JARDÍN, MEJOR CUIDADO QUE NUNCA</span><h1>Conoce lo que tu planta <em>necesita.</em></h1><p>Hazle una foto y mira qué le puede estar pasando. Puedes probarlo sin crear una cuenta.</p><div className="hero-photo-actions"><button type="button" className="primary big" onClick={() => capturePhoto(startWithPhoto, notify)}><Camera size={20} /> Hacer foto a mi planta</button><label className="hero-gallery"><ImagePlus size={18} /> Elegir de la galería<input type="file" accept="image/*" onChange={startWithPhoto} /></label></div><a href="#buscar" className="hero-search-link">O búscala por su nombre <ArrowRight size={16} /></a></div><div className={`hero-art ${heroPhoto ? "" : "photo-loading"}`}>{heroPhoto ? <img src={heroPhoto} alt="Monstera deliciosa" width="500" height="500" fetchPriority="high" decoding="async" /> : <span>Cargando fotografía verificada…</span>}<div className="float-card"><span className="float-icon"><Bot size={18} /></span><div><b>Próximo riego</b><small>Monstera · mañana</small></div></div></div></section>
-    <section id="buscar" className="section search-section"><div className="section-head"><span className="kicker">AÑADE TU PLANTA</span><h2>Busca por nombre o usa una foto</h2><p>Elige la forma más fácil para ti. Después podrás crear su ficha y añadirla a Mis plantas.</p></div>
-      <div className="plant-discovery-options">
-        <div className="discovery-option active"><span><Search size={21} /></span><div><b>Sé cómo se llama</b><small>Busca por su nombre común o científico</small></div></div>
-        <Link className="discovery-option photo-option" to="/diagnostico"><span><Camera size={21} /></span><div><b>No sé qué planta es</b><small>Haz o sube una foto para identificarla y añadirla</small></div><ArrowRight size={18} /></Link>
-      </div>
-      <form className={`ai-search ${loading ? "is-loading" : ""}`} onSubmit={search}><span><Search size={23} /></span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Ej. calatea orbifolia, olivo, planta del dinero…" /><button className="primary" disabled={loading}>{loading ? <><span className="spinner" /> Buscando especies</> : <><Sparkles size={17} /> Buscar con IA</>}</button></form>
+    <section id="buscar" className="section search-section"><div className="section-head"><h2>¿Ya sabes cómo se llama?</h2><p>Búscala y prepararemos su ficha de cuidados.</p></div>
+      <form className={`ai-search ${loading ? "is-loading" : ""}`} onSubmit={search}><span><Search size={23} /></span><input aria-label="Nombre de la planta" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Ej. calatea orbifolia, olivo, planta del dinero…" /><button className="primary" disabled={loading}>{loading ? <><span className="spinner" /> Buscando…</> : <><Search size={17} /> Buscar</>}</button></form>
       {!results.length && <div className="quick-plants">{starterPlants.map((plant) => <button key={plant.id} onClick={() => selectStarter(plant)}>🌿 {plant.nombreComun}</button>)}</div>}
       {!!results.length && <><div className="results-summary"><b>{results.length} especies encontradas</b><span>Resultados taxonómicos directos; la IA solo prepara la ficha que elijas.</span></div><div className="plant-results-grid">{results.map((plant) => <PlantResult key={plant.id} plant={plant} onAdd={add} onWish={addWish} adding={addingId === plant.id} />)}</div></>}
     </section>
-    <section className="section seo-discovery" aria-labelledby="plant-help-title">
-      <span className="kicker">AYUDA PARA TUS PLANTAS</span>
-      <h2 id="plant-help-title">Respuestas para cuidar e identificar plantas</h2>
-      <p>Consulta guías claras sobre hojas amarillas, riego, luz, plagas y otros problemas frecuentes de las plantas de interior.</p>
-      <div>
-        <Link to="/aplicacion-cuidar-plantas"><b>Aplicación para cuidar plantas</b><span>Organiza tu colección y todos sus cuidados.</span><ArrowRight size={17} /></Link>
-        <Link to="/identificar-plantas-por-foto"><b>Identificar plantas por foto</b><span>Descubre una especie usando imágenes claras.</span><ArrowRight size={17} /></Link>
-        <Link to="/recordatorio-riego-plantas"><b>Recordatorios de riego</b><span>Organiza revisiones y registra cuándo has regado.</span><ArrowRight size={17} /></Link>
-        <Link to="/blog/que-le-pasa-a-mi-planta"><b>¿Qué le pasa a mi planta?</b><span>Revisa síntomas y encuentra posibles causas.</span><ArrowRight size={17} /></Link>
-        <Link to="/blog/hojas-amarillas-plantas"><b>Hojas amarillas en plantas</b><span>Distingue exceso de riego, falta de luz y otros problemas.</span><ArrowRight size={17} /></Link>
-        <Link to="/blog/exceso-riego-plantas"><b>Exceso de riego</b><span>Reconoce las señales y salva una planta con demasiada agua.</span><ArrowRight size={17} /></Link>
-        <Link to="/blog/puntas-marrones-hojas"><b>Puntas marrones en las hojas</b><span>Aire seco, riego irregular, sales o sol: aprende a distinguirlos.</span><ArrowRight size={17} /></Link>
-        <Link to="/blog/cochinilla-plantas"><b>Cochinilla</b><span>Cómo reconocer los bultos blancos o marrones y eliminarlos.</span><ArrowRight size={17} /></Link>
-        <Link to="/blog/cuidado-plantas-interior"><b>Cómo cuidar plantas de interior</b><span>Guía completa de riego, luz, sustrato y abono.</span><ArrowRight size={17} /></Link>
-        <Link to="/plantas-guia"><b>Guías por especie</b><span>Busca cuidados para monstera, poto, calatea y más plantas.</span><ArrowRight size={17} /></Link>
-      </div>
+    <section className="section home-help" aria-labelledby="plant-help-title">
+      <h2 id="plant-help-title">¿Qué le ves a tu planta?</h2>
+      <nav className="home-problems" aria-labelledby="plant-help-title">
+        <Link to="/blog/hojas-amarillas-plantas"><span aria-hidden="true">🍂</span> Hojas amarillas</Link>
+        <Link to="/blog/exceso-riego-plantas"><span aria-hidden="true">💧</span> Exceso de riego</Link>
+        <Link to="/blog/puntas-marrones-hojas"><span aria-hidden="true">🍁</span> Puntas marrones</Link>
+        <Link to="/blog/cochinilla-plantas"><span aria-hidden="true">🐛</span> Cochinilla</Link>
+      </nav>
+      <p className="home-more"><Link to="/blog">Todas las guías <ArrowRight size={16} /></Link><Link to="/plantas-guia">Fichas por planta <ArrowRight size={16} /></Link></p>
     </section>
     <AddPlantSetup plant={pendingPlant} onCancel={() => setPendingPlant(null)} onConfirm={confirmAdd} notify={notify} loading={Boolean(addingId)} /></>;
 }

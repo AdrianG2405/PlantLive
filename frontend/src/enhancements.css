@@ -78,3 +78,28 @@ body:has(:is(.modal-backdrop,.onboarding-backdrop,.profile-crop-backdrop)) .feed
   .diagnosis-photo-source .dropzone{height:112px}
 }
 .blog-article>.kicker{display:block;margin-top:14px}
+/* Portada breve: foto, búsqueda y accesos directos a los problemas más comunes. */
+.home-help{max-width:1040px;padding-top:0;text-align:center}
+.home-help>h2{margin:0 0 20px;font:34px/1.15 Georgia;color:var(--ink)}
+.home-problems{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.home-problems a{display:flex;align-items:center;justify-content:center;gap:8px;min-height:56px;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--surface,#fff);color:var(--ink);font-weight:750;text-decoration:none}
+.home-problems a:hover{border-color:var(--green-2)}
+.home-more{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 26px;margin:18px 0 0}
+.home-more a{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--ink);font-weight:700}
+.load-error{display:grid;justify-items:center;gap:14px}
+/* El aviso final de las páginas informativas tenía el título blanco sobre fondo claro. */
+.blog-article aside.blog-cta{border-left:0;background:linear-gradient(135deg,#153f31,#24634e);color:#fff}
+/* El texto se transparentaba por debajo de la cabecera al bajar. */
+.topbar{background:rgba(255,255,255,.96)}
+[data-theme="dark"] .topbar{background:hsl(155 28% 10% / .97)}
+@media(max-width:700px){
+  .hero .eyebrow{display:none}
+  .hero h1{margin-top:0}
+  .hero-art{height:240px}
+  .search-section{padding-top:44px;padding-bottom:44px}
+  .home-help{padding-bottom:48px}
+  .home-help>h2{font-size:28px}
+  .home-problems{grid-template-columns:1fr 1fr}
+}
+.blog-article aside.blog-cta p{color:#d3e1d8}
+#buscar{scroll-margin-top:64px}

@@ -20,7 +20,7 @@ const link = (href, label) => `<a href="${href}">${escapeHtml(label)}</a>`;
 const shell = (content) => `<div class="app prerendered-app">
   <header class="topbar"><a class="brand" href="/">PlantLive</a><nav>${link("/plantas-guia", "Guías de plantas")} ${link("/blog", "Consejos")} ${link("/diagnostico", "Diagnosticar")}</nav></header>
   <main>${content}</main>
-  <footer><b>PlantLive</b> · Identifica, cuida y comprende tus plantas.</footer>
+  <footer><b>PlantLive</b> · ${link("/aplicacion-cuidar-plantas", "App para cuidar plantas")} · ${link("/identificar-plantas-por-foto", "Identificar por foto")} · ${link("/recordatorio-riego-plantas", "Recordatorio de riego")}</footer>
 </div>`;
 
 const articleMarkup = (article) => shell(`<article class="section blog-article">

@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Bell, Brain, CloudSun, Clock, Download, GraduationCap, KeyRound, LocateFixed, LogOut, MapPin, Palette, Save, Search, ShieldCheck, Trash2 } from "lucide-react";
 import { authApi, userDataApi } from "../services/plantliveApi";
+import { LoadError } from "../components/LoadError";
 import { useAuth } from "../contexts/authStore";
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
@@ -18,7 +19,13 @@ export function SettingsPage({ notify }) {
   const [passwords, setPasswords] = useState({ current: "", next: "" });
   const [deletion, setDeletion] = useState({ password: "", confirmation: "" });
   const [weatherPreview, setWeatherPreview] = useState(null);
-  useEffect(() => { userDataApi.settings().then(setSettings).catch((error) => notify(error.message)); }, [notify]);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => {
+    setFailed(false);
+    userDataApi.settings().then(setSettings).catch((error) => { setFailed(true); notify(error.message); });
+  }, [notify]);
+  useEffect(() => { load(); }, [load]);
+  if (!settings && failed) return <LoadError onRetry={load} />;
   if (!settings) return <div className="route-loading">Cargando ajustes…</div>;
   const save = async () => {
     setSaving(true);

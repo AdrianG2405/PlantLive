@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Activity, CalendarDays, Camera, Leaf, Stethoscope } from "lucide-react";
 import { Link } from "react-router-dom";
+import { LoadError } from "../components/LoadError";
 import { useAuth } from "../contexts/authStore";
 import { userDataApi } from "../services/plantliveApi";
 import { isoDate } from "../utils/dates";
@@ -8,12 +9,18 @@ import { isoDate } from "../utils/dates";
 export function DashboardPage({ notify }) {
   const { user } = useAuth();
   const [data, setData] = useState(null);
-  useEffect(() => { userDataApi.dashboard().then(setData).catch((error) => notify(error.message)); }, [notify]);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => {
+    setFailed(false);
+    userDataApi.dashboard().then(setData).catch((error) => { setFailed(true); notify(error.message); });
+  }, [notify]);
+  useEffect(() => { load(); }, [load]);
+  if (!data && failed) return <LoadError onRetry={load} />;
   if (!data) return <div className="route-loading">Preparando tu resumen…</div>;
   const upcoming = data.upcoming || [];
   const schedule = [...data.due, ...upcoming].slice(0, 8);
   const summary = data.due.length
-    ? `Tienes ${data.due.length} cuidados para revisar ahora.`
+    ? `Tienes ${data.due.length} ${data.due.length === 1 ? "cuidado" : "cuidados"} para revisar ahora.`
     : upcoming.length ? `Tu próximo cuidado es el ${formatDate(upcoming[0].date)}.` : "Todo está al día. Buen trabajo.";
   return <><section className="dashboard-hero"><span className="kicker">TU JARDÍN HOY</span><h1>Hola, {user.name.split(" ")[0]}.</h1><p>{summary}</p><div className="dashboard-actions"><Link className="primary" to="/diagnostico"><Camera size={18} /> Analizar una planta</Link><Link to="/plantas">Ver mi colección</Link></div></section>
     <section className="section dashboard-page"><div className="stat-grid"><Stat icon={<Leaf />} value={data.plantCount} label="Plantas" /><Stat icon={<Stethoscope />} value={data.diagnosisCount} label="Diagnósticos" /><Stat icon={<Activity />} value={data.careCount} label="Cuidados realizados" /></div>
