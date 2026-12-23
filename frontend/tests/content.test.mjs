@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { blogArticles } from "../src/data/blogArticles.js";
+import { articleDetails } from "../src/data/articleDetails.js";
+import { articleBySlug, blogArticles } from "../src/data/blogArticles.js";
 import { plantGuides } from "../src/data/plantGuides.js";
 import { seoLandingPages } from "../src/data/seoLandingPages.js";
 import { clearDraft, readDraft, saveDraft } from "../src/utils/photoDraft.js";
@@ -23,4 +24,14 @@ test("la foto pendiente se conserva un día y después se descarta", () => {
   assert.equal(readDraft(1000 + 25 * 60 * 60 * 1000), null);
   assert.equal(readDraft(2000), null);
   clearDraft();
+});
+
+test("los artículos ampliados están completos y enlazan a páginas que existen", () => {
+  for (const [slug, detail] of Object.entries(articleDetails)) {
+    assert.ok(articleBySlug[slug]?.updated, slug);
+    for (const row of detail.table.rows) assert.equal(row.length, detail.table.headers.length, row[0]);
+    for (const related of detail.related) assert.ok(articleBySlug[related] && related !== slug, related);
+    for (const guide of detail.guides) assert.ok(plantGuides.some((plant) => plant.slug === guide), guide);
+  }
+  for (const article of blogArticles) assert.ok((articleDetails[article.slug] || article).sections.length, article.slug);
 });

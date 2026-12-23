@@ -21,13 +21,7 @@ export const blogArticles = [
     title: "¿Por qué mi planta tiene hojas amarillas?",
     description: "Descubre por qué tu planta tiene hojas amarillas y cómo distinguir exceso de riego, falta de luz, plagas o envejecimiento natural.",
     intro: "Una hoja amarilla es un síntoma, no un diagnóstico. La posición de la hoja, la humedad del sustrato y los cambios recientes ayudan a encontrar la causa.",
-    sections: [
-      ["Primero comprueba el riego", "Si el sustrato permanece mojado muchos días, huele mal o los tallos están blandos, revisa drenaje y raíces. Si está muy seco y se separa de la maceta, hidrata de forma gradual y deja escurrir."],
-      ["Mira qué hojas amarillean", "Una hoja inferior antigua puede completar su ciclo de forma natural. Varias hojas nuevas amarillas, nervios que conservan otro color o un avance rápido requieren revisar luz, raíces y nutrición."],
-      ["Revisa luz y temperatura", "Una planta trasladada a una zona oscura consume menos agua y puede amarillear por humedad prolongada. El frío, las corrientes y un cambio brusco de ubicación también provocan pérdida de hojas."],
-      ["Descarta plagas", "Observa el envés con buena luz. Busca puntos móviles, telarañas finas, bultos adheridos o zonas pegajosas. Aísla temporalmente la planta si sospechas una plaga."],
-      ["Qué hacer después", "No cortes todas las hojas de inmediato ni añadas fertilizante sin conocer la causa. Corrige la condición más probable, marca la evolución con fotografías y comprueba si el amarilleo se detiene."],
-    ],
+    published: "2026-08-10", updated: "2026-12-23",
     tips: ["Fotografía la planta completa y el envés de las hojas", "Comprueba que no quede agua en el cubremacetas", "No confundas una hoja vieja aislada con una emergencia"],
     cta: "Diagnosticar hojas y posibles plagas", ctaTo: "/diagnostico",
   },
@@ -37,13 +31,7 @@ export const blogArticles = [
     title: "Exceso de riego en plantas: síntomas y cómo recuperarlas",
     description: "Aprende a reconocer el exceso de riego: hojas amarillas y blandas, tierra siempre húmeda y raíces oscuras. Pasos para recuperar tu planta.",
     intro: "Regar de más es una de las causas más habituales de que una planta de interior enferme. Las raíces necesitan aire además de agua: si la tierra no llega a secarse, dejan de funcionar y la planta se marchita aunque esté empapada.",
-    sections: [
-      ["Señales de demasiada agua", "Hojas amarillas y blandas, sobre todo las de abajo, tierra húmeda muchos días después de regar, mal olor, mosquitas alrededor de la maceta o tallos blandos en la base. Una sola señal no basta: comprueba siempre la tierra."],
-      ["No la confundas con la sed", "Una planta seca también se queda mustia. La diferencia está en la tierra: si al meter el dedo unos centímetros está húmeda y la maceta pesa, sobra agua. Si está suelta, seca y la maceta pesa poco, falta agua."],
-      ["Qué hacer si el daño es leve", "Deja de regar, vacía el plato o cubremacetas y lleva la planta a un sitio luminoso y ventilado sin sol fuerte directo. Vuelve a regar solo cuando la tierra se haya secado a la profundidad que necesita esa especie."],
-      ["Qué hacer si huele mal o el tallo está blando", "Saca la planta de la maceta y mira las raíces. Las sanas suelen estar firmes; las podridas se deshacen, se ven oscuras y huelen mal. Corta las dañadas con una tijera limpia y replanta en sustrato nuevo y aireado, en una maceta con agujeros."],
-      ["Cómo evitar que vuelva a pasar", "Riega cuando la planta lo necesite y no en un día fijo. En invierno, con menos luz, la tierra tarda más en secarse. No abones hasta que aparezcan hojas nuevas y sanas."],
-    ],
+    published: "2026-12-23", updated: "2026-12-23",
     tips: ["Toca la tierra antes de regar", "Vacía el plato pasados unos minutos", "Usa siempre macetas con agujeros"],
     cta: "Hacer una foto a mi planta", ctaTo: "/diagnostico",
   },
@@ -53,13 +41,7 @@ export const blogArticles = [
     title: "Puntas marrones en las hojas: causas y soluciones",
     description: "¿Tu planta tiene las puntas de las hojas marrones y secas? Descubre si es por aire seco, riego irregular, exceso de abono o demasiado sol.",
     intro: "Las puntas marrones y secas aparecen cuando el agua no llega bien al extremo de la hoja. No siempre es falta de riego: el aire seco, las sales acumuladas o unas raíces dañadas dejan una marca parecida.",
-    sections: [
-      ["Riego irregular", "Si la tierra pasa mucho tiempo seca y después se empapa, las puntas son lo primero que se resiente. Riega a fondo hasta que salga agua por abajo y deja que la tierra se seque solo hasta el punto que tolera la especie."],
-      ["Aire demasiado seco", "Es frecuente en calateas, helechos y marantas, sobre todo en invierno cerca de un radiador. Aléjala de la calefacción y del aire acondicionado, agrupa plantas o usa un humidificador. Pulverizar tiene un efecto muy breve."],
-      ["Sales del agua o del abono", "Una costra blanca en la tierra o en el borde de la maceta indica acumulación. Riega con abundante agua, deja que drene bien y reduce la dosis de abono. Las especies sensibles pueden agradecer agua de lluvia."],
-      ["Sol directo", "Las quemaduras suelen aparecer como manchas secas, claras o marrones, en la zona que recibe el sol, y no solo en la punta. Retira la planta del sol fuerte y acostúmbrala poco a poco si quieres darle más luz."],
-      ["¿Hay que cortar las puntas?", "La parte seca no vuelve a ponerse verde. Puedes recortarla con una tijera limpia siguiendo la forma de la hoja y sin tocar la parte sana. Para saber si has acertado, fíjate en cómo salen las hojas nuevas."],
-    ],
+    published: "2026-12-23", updated: "2026-12-23",
     tips: ["Mira las hojas nuevas, no las antiguas", "Cambia una sola cosa cada vez", "Aleja la planta de radiadores"],
     cta: "Hacer una foto a mi planta", ctaTo: "/diagnostico",
   },
@@ -69,13 +51,7 @@ export const blogArticles = [
     title: "Cochinilla en plantas: cómo reconocerla y eliminarla",
     description: "Bultos blancos como algodón o escamas marrones en los tallos: aprende a reconocer la cochinilla y a eliminarla paso a paso en casa.",
     intro: "La cochinilla es un insecto que chupa la savia y apenas se mueve, por eso muchas veces se confunde con suciedad. Si la detectas pronto se puede controlar en casa, pero hay que ser constante.",
-    sections: [
-      ["Cómo reconocerla", "La cochinilla algodonosa parece pequeños copos blancos en las uniones de hojas y tallos. Otras tienen forma de escama marrón pegada al tallo o a los nervios. Las hojas pegajosas o con un polvo negro encima también son una pista."],
-      ["Primero, aísla la planta", "Sepárala de las demás y revisa las vecinas, incluido el envés de las hojas. Corta las partes muy afectadas y tíralas en una bolsa cerrada."],
-      ["Retírala a mano", "Quita los bultos con un bastoncillo humedecido en alcohol de 70°. Prueba antes en una hoja y espera un día, porque algunas plantas son sensibles. No pulverices alcohol por toda la planta ni lo uses cerca de una llama."],
-      ["Aplica jabón potásico", "Un producto de jabón potásico para plantas, usado según su etiqueta, ayuda con las que quedan. Moja bien el envés y las uniones, y aplícalo sin sol directo. Necesita tocar al insecto para funcionar."],
-      ["Repite y vigila", "Los huevos y las crías pequeñas pasan desapercibidos, así que un solo tratamiento no suele bastar. Revisa cada semana y repite según la etiqueta hasta que no veas ninguna durante varias semanas. Si vuelve siempre, mira también las raíces."],
-    ],
+    published: "2026-12-23", updated: "2026-12-23",
     tips: ["Revisa las plantas nuevas antes de juntarlas", "Mira siempre las uniones y el envés", "Sé constante: un tratamiento no suele bastar"],
     cta: "Hacer una foto a mi planta", ctaTo: "/diagnostico",
   },
@@ -85,13 +61,7 @@ export const blogArticles = [
     title: "Araña roja en plantas: síntomas y tratamiento en casa",
     description: "Puntitos claros en las hojas y telarañas muy finas pueden ser araña roja. Aprende a confirmarlo y a tratarla paso a paso.",
     intro: "La araña roja es un ácaro diminuto que aparece sobre todo con calor y aire seco. Casi no se ve a simple vista, así que lo primero que se nota es el aspecto apagado y punteado de las hojas.",
-    sections: [
-      ["Cómo reconocerla", "Busca puntitos claros en la parte de arriba de la hoja, un tono apagado o bronceado y telarañas muy finas entre hojas y tallos. Los ácaros suelen estar en el envés."],
-      ["Haz la prueba del papel", "Pon un folio blanco debajo de una hoja y dale unos golpecitos. Si caen puntos diminutos que se mueven, es probable que haya ácaros. La cámara del móvil con zoom también ayuda."],
-      ["Lava la planta", "Aíslala y pásale agua templada con suavidad, sobre todo por el envés. Protege la tierra con una bolsa para no encharcarla. En hojas delicadas, usa un paño húmedo."],
-      ["Trata si no desaparece", "Puedes usar jabón potásico para plantas siguiendo la etiqueta y mojando bien el envés. Si necesitas un acaricida, elige uno autorizado para uso doméstico y para tu tipo de planta. Muchos insecticidas comunes no eliminan ácaros."],
-      ["Evita que vuelva", "Repite las revisiones cada pocos días, porque se reproduce rápido con calor. Aleja la planta del radiador, limpia el polvo de las hojas y no dejes que pase sed."],
-    ],
+    published: "2026-12-23", updated: "2026-12-23",
     tips: ["Revisa el envés cada semana en épocas de calor", "Aísla la planta en cuanto lo sospeches", "Limpia el polvo de las hojas"],
     cta: "Hacer una foto a mi planta", ctaTo: "/diagnostico",
   },
@@ -266,3 +236,10 @@ export const blogArticles = [
 ];
 
 export const articleBySlug = Object.fromEntries(blogArticles.map((article) => [article.slug, article]));
+
+export const relatedArticles = (article, slugs) => {
+  if (slugs) return slugs.map((slug) => articleBySlug[slug]);
+  const others = blogArticles.filter((item) => item.slug !== article.slug);
+  return [...others.filter((item) => item.category === article.category), ...others.filter((item) => item.category !== article.category)].slice(0, 3);
+};
+export const articleDate = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" });

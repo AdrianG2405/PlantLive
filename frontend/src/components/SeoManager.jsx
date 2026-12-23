@@ -66,7 +66,7 @@ export function SeoManager() {
       structured.type = "application/ld+json";
       const subject = landing || plant || article;
       structured.text = JSON.stringify({ "@context": "https://schema.org", "@graph": [
-        { "@type": "Article", headline: subject.title, description: subject.description, mainEntityOfPage: canonicalUrl, author: { "@type": "Organization", name: "PlantLive", alternateName: "Plant Live", url: SITE }, ...(plant ? { about: { "@type": "Thing", name: plant.commonName, alternateName: [plant.scientificName, ...plant.aliases] } } : {}), inLanguage: "es" },
+        { "@type": "Article", headline: subject.title, description: subject.description, mainEntityOfPage: canonicalUrl, ...(subject.updated ? { datePublished: subject.published, dateModified: subject.updated } : {}), author: { "@type": "Organization", name: "PlantLive", alternateName: "Plant Live", url: SITE }, ...(plant ? { about: { "@type": "Thing", name: plant.commonName, alternateName: [plant.scientificName, ...plant.aliases] } } : {}), inLanguage: "es" },
         ...((landing?.faqs || plant?.faqs) ? [{ "@type": "FAQPage", mainEntity: (landing?.faqs || plant.faqs).map(([question, answer]) => ({ "@type": "Question", name: question, acceptedAnswer: { "@type": "Answer", text: answer } })) }] : []),
       ] });
       document.head.appendChild(structured);
