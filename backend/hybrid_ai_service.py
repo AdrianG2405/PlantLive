@@ -1,3 +1,4 @@
+import http.client
 import json
 import logging
 import os
@@ -8,6 +9,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 PLANT_ID_URL = "https://plant.id/api/v3"
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+DEFAULT_FALLBACK_MODELS = "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3-flash-preview"
+MODEL_TIMEOUT_SECONDS = 30
 logger = logging.getLogger("plantlive")
 
 
@@ -51,7 +54,7 @@ viveros españoles y utilidad para la búsqueda, nunca por observaciones silvest
             "thinkingConfig": {"thinkingLevel": "minimal"},
         },
     }
-    response = _gemini_generate(payload, 60)
+    response = _gemini_generate(payload, 40)
     candidates = response.get("candidates", [])
     parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
     text = "".join(part.get("text", "") for part in parts).strip()
@@ -76,29 +79,50 @@ def _post_json(url: str, payload: dict, headers: dict, timeout: int = 75) -> dic
     except urllib.error.HTTPError as error:
         detail = error.read().decode("utf-8", errors="replace")
         raise ExternalApiError(f"API externa respondió {error.code}: {detail[:300]}", error.code) from error
-    except urllib.error.URLError as error:
+    except (OSError, http.client.HTTPException) as error:
+        # Incluye URLError, los tiempos de espera y las conexiones cortadas a medias.
         raise ExternalApiError("No se pudo conectar con el análisis avanzado") from error
 
 
+def _gemini_models() -> list[str]:
+    """Modelo principal y reservas, sin repetidos. Cada uno se satura por separado."""
+    main = os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.6-flash"
+    reserves = os.getenv("GEMINI_FALLBACK_MODEL", DEFAULT_FALLBACK_MODELS).split(",")
+    return list(dict.fromkeys(name.strip() for name in [main, *reserves] if name.strip()))
+
+
 def _gemini_generate(payload: dict, timeout: int) -> dict:
-    """Llama a Gemini; si está saturado, reintenta y después usa un modelo de reserva."""
-    model = os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.6-flash"
-    fallback = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite").strip()
-    attempts = [model, model] + ([fallback] if fallback and fallback != model else [])
+    """Llama a Gemini; si está saturado, recorre los modelos de reserva hasta agotar el tiempo."""
+    models = _gemini_models()
+    main_model = models[0]
     headers = {"x-goog-api-key": os.environ["GEMINI_API_KEY"]}
     deadline = time.monotonic() + timeout
-    for index, name in enumerate(attempts):
-        remaining = max(5, int(deadline - time.monotonic()))
-        try:
-            return _post_json(f"{GEMINI_URL}/{name}:generateContent", payload, headers, remaining)
-        except ExternalApiError as error:
-            # Una clave o petición incorrecta no se arregla repitiendo.
-            temporary = error.status in {0, 429, 500, 502, 503, 504}
-            if not temporary or index == len(attempts) - 1 or deadline - time.monotonic() < 5:
-                raise
-            logger.warning("Gemini (%s) no disponible [%s]; nuevo intento", name, error.status)
-            time.sleep(1.5)
-    raise RuntimeError("Gemini no está disponible")
+    last_error = None
+    for round_number in range(3):
+        for name in list(models):
+            remaining = deadline - time.monotonic()
+            if last_error and remaining < 5:
+                raise last_error
+            try:
+                # Un modelo que no contesta no puede gastar el tiempo de los demás.
+                return _post_json(
+                    f"{GEMINI_URL}/{name}:generateContent", payload, headers,
+                    max(5, int(min(remaining, MODEL_TIMEOUT_SECONDS))),
+                )
+            except ExternalApiError as error:
+                last_error = error
+                if error.status not in {0, 429, 500, 502, 503, 504}:
+                    # Una clave o petición incorrecta no se arregla repitiendo, pero un modelo
+                    # retirado o una reserva incompatible no debe impedir usar los demás.
+                    if name == main_model and error.status != 404:
+                        raise
+                    models.remove(name)
+                logger.warning("Gemini (%s) no disponible [%s]", name, error.status)
+        pause = 3 * (round_number + 1)
+        if not models or round_number == 2 or deadline - time.monotonic() < pause + 5:
+            break
+        time.sleep(pause)
+    raise last_error
 
 
 def _plant_id_analysis(images_base64: list[str]) -> dict:

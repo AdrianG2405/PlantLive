@@ -103,3 +103,9 @@ body:has(:is(.modal-backdrop,.onboarding-backdrop,.profile-crop-backdrop)) .feed
 }
 .blog-article aside.blog-cta p{color:#d3e1d8}
 #buscar{scroll-margin-top:64px}
+/* El fallo del análisis se queda en pantalla hasta que se reintenta. */
+.analysis-failure{display:flex;gap:12px;margin-top:14px;padding:16px;border:1px solid #d99a3d;border-radius:14px;background:#fff6e6;color:#4a3208;text-align:left}
+.analysis-failure svg{flex:none}
+.analysis-failure p{margin:6px 0 0;color:inherit;line-height:1.5}
+.analysis-failure button{min-height:44px;margin-top:12px;padding:0 18px;border:0;border-radius:10px;background:#153f31;color:#fff;font-weight:750}
+[data-theme="dark"] .analysis-failure{background:#33270f;color:#ffe9c2}

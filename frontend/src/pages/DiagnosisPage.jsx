@@ -20,6 +20,13 @@ export function DiagnosisPage({ plants, addPlant, notify, authenticated }) {
   const [feedbackSent, setFeedbackSent] = useState(false);
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const [failure, setFailure] = useState("");
+  useEffect(() => {
+    if (!loading) return undefined;
+    const timer = window.setTimeout(() => setSlow(true), 12000);
+    return () => { window.clearTimeout(timer); setSlow(false); };
+  }, [loading]);
   const [aiConsent, setAiConsent] = useState(false);
   const loadHistory = () => userDataApi.diagnoses().then(setHistory).catch(() => {});
   useEffect(() => {
@@ -57,7 +64,7 @@ export function DiagnosisPage({ plants, addPlant, notify, authenticated }) {
     if (!photos.length) return notify("Haz o elige al menos una fotografía.");
     if (!aiConsent) return notify("Marca la casilla «Acepto el análisis externo» para continuar.");
     const previous = { diagnosis, identifiedPlant };
-    setLoading(true); setDiagnosis(""); setIdentifiedPlant(null); setFeedbackSent(false);
+    setLoading(true); setFailure(""); setDiagnosis(""); setIdentifiedPlant(null); setFeedbackSent(false);
     try {
       const plant = plants.find((item) => item.instanceId === plantId);
       const data = authenticated
@@ -75,7 +82,7 @@ export function DiagnosisPage({ plants, addPlant, notify, authenticated }) {
       if (!authenticated && [401, 404, 429].includes(error.status)) {
         notify(`${error.status === 404 ? "Crea una cuenta gratis para analizar tu planta" : error.message}. Tu foto te espera aquí.`);
         goToSignUp();
-      } else notify(error.message);
+      } else setFailure(error.message);
     }
     finally { setLoading(false); }
   };
@@ -140,7 +147,8 @@ export function DiagnosisPage({ plants, addPlant, notify, authenticated }) {
       <label className="diagnosis-consent"><input type="checkbox" checked={aiConsent} onChange={(event) => changeConsent(event.target.checked)} /><span><b>Acepto el análisis externo de estas fotografías</b><small>Google Gemini y Plant.id las procesarán para identificar la especie y orientar el diagnóstico. PlantLive no guarda estas fotografías en su servidor.</small></span></label>
       <button className="primary diagnosis-button" onClick={diagnose} disabled={loading}>{loading ? <><span className="spinner" /> Identificando y analizando…</> : <><ScanSearch size={19} /> Identificar y analizar mi planta</>}</button>
       {!authenticated && !diagnosis && <small className="guest-note">Puedes probarlo gratis sin crear una cuenta.</small>}
-      {loading && <div className="analysis-progress"><Sparkles size={18} /><div><b>PlantLive está observando la imagen</b><small>Identificando especie, síntomas y posibles cuidados…</small></div></div>}
+      {loading && <div className="analysis-progress"><Sparkles size={18} /><div><b>PlantLive está observando la imagen</b><small>{slow ? "Hoy hay mucha demanda y tarda más de lo normal. Puede llegar a dos minutos: no cierres esta página." : "Identificando especie, síntomas y posibles cuidados…"}</small></div></div>}
+      {failure && !loading && <div className="analysis-failure" role="alert"><AlertTriangle size={20} /><div><b>No hemos podido analizar tu foto</b><p>{failure}</p><p>Tu foto sigue aquí, no hace falta que la subas otra vez.</p><button type="button" onClick={diagnose}>Volver a intentarlo</button></div></div>}
       {diagnosis && <div className="diagnosis-result structured-result" ref={result}><div className="diagnosis-result-head"><span className="result-icon"><Sparkles size={19} /></span><div><b>Orientación de PlantLive</b><small>Análisis visual avanzado</small></div></div><div className="diagnosis-sections">{sections.map((section) => <article key={section.title} className={section.tone}><span>{section.icon}</span><div><h3>{section.title}</h3><p>{section.text}</p></div></article>)}</div>{!authenticated && <div className="guest-save"><b>¿Quieres guardar tu planta?</b><p>Crea una cuenta gratis para añadirla a tu jardín y recibir recordatorios de riego. No perderás este resultado.</p><button className="primary" onClick={goToSignUp}><UserPlus size={17} /> Crear cuenta gratis</button></div>}{authenticated && <>{identifiedPlant?.nombreCientifico && <button className="primary identified-add-button" onClick={addIdentifiedPlant} disabled={addingPlant}><Plus size={17} /> {addingPlant ? "Preparando ficha…" : `Añadir ${identifiedPlant.nombreComun || "esta planta"} a Mis plantas`}</button>}<button className="followup-button" onClick={scheduleReview}><CalendarPlus size={16} /> Revisar evolución en 7 días</button>{feedbackSent ? <div className="feedback-thanks">Valoración enviada</div> : <div className="diagnosis-feedback"><span>¿Te ha resultado útil?</span><button onClick={() => rateDiagnosis(1)} aria-label="Sí, fue útil"><ThumbsUp size={15} /></button><button onClick={() => rateDiagnosis(-1)} aria-label="No fue útil"><ThumbsDown size={15} /></button></div>}</>}<small className="diagnosis-disclaimer">Orientación basada en fotografías; no sustituye una inspección profesional.</small></div>}
     </div></section>
     <section className="section diagnosis-history"><div className="section-head"><span className="kicker">TU HISTORIAL</span><h2>Consultas anteriores</h2><p>Tus diagnósticos quedan guardados de forma privada en tu cuenta.</p></div>
