@@ -683,7 +683,10 @@ def run_diagnosis(imagenes: list[str], planta: str | None, sintomas: str | None)
                 "El servicio de análisis externo no está disponible. "
                 "Comprueba GEMINI_API_KEY y GEMINI_MODEL en Render."
             ) from advanced_error
-        return respuesta, "Gemini" + (" + Plant.id" if os.getenv("PLANT_ID_API_KEY") else "")
+        names = ["Gemini"]
+        names += ["Plant.id"] if os.getenv("PLANT_ID_API_KEY") else []
+        names += ["Pl@ntNet"] if os.getenv("PLANTNET_API_KEY") else []
+        return respuesta, " + ".join(names)
     if os.getenv("ENABLE_LOCAL_AI", "").lower() in {"1", "true", "yes"}:
         return diagnosticar_imagen(imagenes, planta, sintomas), "Gemma 3 local"
     raise RuntimeError("El análisis con IA no está configurado. Añade GEMINI_API_KEY en Render.")

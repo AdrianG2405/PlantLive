@@ -39,6 +39,8 @@ services:
         sync: false
       - key: PLANT_ID_API_KEY
         sync: false
+      - key: PLANTNET_API_KEY
+        sync: false
       - key: GEMINI_MODEL
         sync: false
       - key: DAILY_DIAGNOSIS_LIMIT

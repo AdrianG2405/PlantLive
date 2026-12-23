@@ -1,13 +1,20 @@
+import base64
 import http.client
+import io
 import json
 import logging
 import os
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 
+from PIL import Image
+
 PLANT_ID_URL = "https://plant.id/api/v3"
+PLANTNET_URL = "https://my-api.plantnet.org/v2/identify/all"
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 DEFAULT_FALLBACK_MODELS = "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3-flash-preview"
 MODEL_TIMEOUT_SECONDS = 30
@@ -69,10 +76,11 @@ viveros españoles y utilidad para la búsqueda, nunca por observaciones silvest
 
 
 def _post_json(url: str, payload: dict, headers: dict, timeout: int = 75) -> dict:
-    request = urllib.request.Request(
-        url, data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json", **headers}, method="POST",
-    )
+    return _post(url, json.dumps(payload).encode("utf-8"), {"Content-Type": "application/json", **headers}, timeout)
+
+
+def _post(url: str, body: bytes, headers: dict, timeout: int) -> dict:
+    request = urllib.request.Request(url, data=body, headers=headers, method="POST")
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return json.loads(response.read().decode("utf-8"))
@@ -125,6 +133,48 @@ def _gemini_generate(payload: dict, timeout: int) -> dict:
     raise last_error
 
 
+def _plantnet_jpeg(image_base64: str) -> bytes:
+    """Pl@ntNet solo admite JPG y PNG; el resto se convierte."""
+    content = base64.b64decode(image_base64)
+    if content.startswith((b"\xff\xd8\xff", b"\x89PNG")):
+        return content
+    output = io.BytesIO()
+    Image.open(io.BytesIO(content)).convert("RGB").save(output, "JPEG", quality=90)
+    return output.getvalue()
+
+
+def _plantnet_identification(images_base64: list[str]) -> dict:
+    """Candidatas de Pl@ntNet, especializado en reconocer especies."""
+    boundary = uuid.uuid4().hex
+    body = b""
+    for index, image in enumerate(images_base64[:5]):
+        content = _plantnet_jpeg(image)
+        extension = "png" if content.startswith(b"\x89PNG") else "jpg"
+        mime = "image/png" if extension == "png" else "image/jpeg"
+        body += (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="images"; filename="planta{index}.{extension}"\r\n'
+            f"Content-Type: {mime}\r\n\r\n"
+        ).encode() + content + b"\r\n"
+    body += f"--{boundary}--\r\n".encode()
+    # La clave solo se admite en la dirección: no debe escribirse nunca en los registros.
+    query = urllib.parse.urlencode({"api-key": os.environ["PLANTNET_API_KEY"], "lang": "es", "nb-results": 3})
+    headers = {"Content-Type": f"multipart/form-data; boundary={boundary}"}
+    try:
+        data = _post(f"{PLANTNET_URL}?{query}", body, headers, 12)
+    except ExternalApiError as error:
+        if error.status == 404:
+            return {"species_candidates": [], "note": "No reconoce ninguna planta en la foto."}
+        raise
+    return {"species_candidates": [
+        {
+            "name": item.get("species", {}).get("scientificNameWithoutAuthor"),
+            "common_names": item.get("species", {}).get("commonNames", [])[:3],
+            "probability": round(item.get("score", 0), 3),
+        }
+        for item in data.get("results", [])[:3]
+    ]}
+
+
 def _plant_id_analysis(images_base64: list[str]) -> dict:
     headers = {"Api-Key": os.environ["PLANT_ID_API_KEY"]}
     common = {"images": images_base64, "similar_images": False}
@@ -165,14 +215,20 @@ def _compact_plant_id(raw: dict) -> dict:
     }
 
 
-def _gemini_diagnosis(images_base64: list[str], context: dict, planta: str | None, sintomas: str | None) -> str:
+def _gemini_diagnosis(
+    images_base64: list[str], context: dict, planta: str | None, sintomas: str | None, plantnet: dict | None = None,
+) -> str:
     prompt = f"""Eres PlantLive, especialista prudente en botánica.
-Analiza la foto junto con el clasificador especializado Plant.id.
+Analiza la foto junto con los clasificadores especializados disponibles.
 Planta indicada: {planta or "ninguna"}
 Contexto: {sintomas or "ninguno"}
 Plant.id: {json.dumps(context, ensure_ascii=False)}
+Pl@ntNet: {json.dumps(plantnet or {"no_disponible": True}, ensure_ascii=False)}
 
 Contrasta las probabilidades con lo visible; no las trates como certezas.
+Pl@ntNet solo reconoce especies, no enfermedades ni cultivares. Si su primera candidata
+supera 0.5 y encaja con la foto, úsala como nombre científico. Si sus candidatas tienen
+poca probabilidad o contradicen lo que ves, decide por la imagen y baja la confianza.
 Tu tarea tiene dos partes obligatorias: identificar la planta y evaluar su estado.
 Aunque parezca sana, completa el diagnóstico indicando que no observas señales claras
 de enfermedad y ofrece cuidados preventivos. No inventes plagas ni enfermedades.
@@ -304,17 +360,36 @@ proceda."""
     return text.replace("**", "").strip()
 
 
-def diagnosticar_avanzado(images_base64: list[str], planta: str | None, sintomas: str | None) -> str:
+def _plant_id_context(images_base64: list[str]) -> dict:
+    if not os.getenv("PLANT_ID_API_KEY"):
+        return {"plant_id_unavailable": True}
     try:
-        context = (
-            _compact_plant_id(_plant_id_analysis(images_base64))
-            if os.getenv("PLANT_ID_API_KEY")
-            else {"plant_id_unavailable": True}
-        )
+        return _compact_plant_id(_plant_id_analysis(images_base64))
     except Exception as error:
-        context = {
+        logger.warning("Plant.id no disponible [%s]", getattr(error, "status", type(error).__name__))
+        return {
             "plant_id_unavailable": True,
             "note": "Identifica y diagnostica directamente a partir de las fotografías.",
             "reason": type(error).__name__,
         }
-    return _gemini_diagnosis(images_base64, context, planta, sintomas)
+
+
+def _plantnet_context(images_base64: list[str]) -> dict | None:
+    if not os.getenv("PLANTNET_API_KEY"):
+        return None
+    try:
+        result = _plantnet_identification(images_base64)
+        logger.info("Pl@ntNet ha respondido con %s candidatas", len(result["species_candidates"]))
+        return result
+    except Exception as error:
+        # Es una ayuda opcional: si falla o se agota el cupo, el análisis continúa.
+        logger.warning("Pl@ntNet no disponible [%s]", getattr(error, "status", type(error).__name__))
+        return None
+
+
+def diagnosticar_avanzado(images_base64: list[str], planta: str | None, sintomas: str | None) -> str:
+    # Se consultan a la vez para no sumar sus tiempos de espera.
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        plant_id = executor.submit(_plant_id_context, images_base64)
+        plantnet = executor.submit(_plantnet_context, images_base64)
+        return _gemini_diagnosis(images_base64, plant_id.result(), planta, sintomas, plantnet.result())
