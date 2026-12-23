@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, CalendarPlus, Camera, CheckCircle2, Eye, ImagePlus, Leaf, Plus, ScanSearch, ShieldCheck, Sparkles, ThumbsDown, ThumbsUp, UserPlus } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { DataTable, Sections } from "../components/ArticleBlocks";
+import { diagnosisInfo } from "../data/diagnosisInfo";
 import { createCareProfile, diagnosePlant, diagnosePlantAsGuest, findPlantPhoto, userDataApi } from "../services/plantliveApi";
 import { trackEvent } from "../utils/analytics";
 import { capturePhoto } from "../utils/nativeCamera";
@@ -136,7 +138,7 @@ export function DiagnosisPage({ plants, addPlant, notify, authenticated }) {
     } catch (error) { notify(error.message); }
   };
   const sections = diagnosis ? parseDiagnosis(diagnosis) : [];
-  return <><section className="diagnosis-hero"><div><span className="kicker light">IDENTIFICA · PLAGAS · CUIDADOS</span><h1>Conoce tu planta<br /><em>a partir de una foto.</em></h1><p>Identifica la especie, revisa manchas o daños y busca señales compatibles con plagas para saber qué hacer a continuación.</p><div className="diagnosis-trust"><span><ShieldCheck size={16} /> Tú decides qué fotos analizar</span><span><Sparkles size={16} /> Orientación sobre plagas y cuidados</span></div></div><div className="diagnosis-hero-steps"><article><b>01</b><span>Sube una foto</span></article><article><b>02</b><span>Identifica plagas o daños</span></article><article><b>03</b><span>Recibe los siguientes pasos</span></article></div></section>
+  return <><section className="diagnosis-hero"><div><span className="kicker light">IDENTIFICA · PLAGAS · CUIDADOS</span><h1>{diagnosisInfo.heading[0]}<br /><em>{diagnosisInfo.heading[1]}</em></h1><p>{diagnosisInfo.lead}</p><div className="diagnosis-trust"><span><ShieldCheck size={16} /> Tú decides qué fotos analizar</span><span><Sparkles size={16} /> Orientación sobre plagas y cuidados</span></div></div><div className="diagnosis-hero-steps"><article><b>01</b><span>Sube una foto</span></article><article><b>02</b><span>Identifica plagas o daños</span></article><article><b>03</b><span>Recibe los siguientes pasos</span></article></div></section>
     <section className="section doctor diagnosis-doctor"><div className="doctor-copy"><span className="kicker light">ANÁLISIS VISUAL Y PLAGAS</span><h2>Una buena foto ayuda a acertar</h2><p>Puedes identificar una planta, revisar su estado y buscar indicios de cochinilla, araña roja, trips, pulgón, hongos u otros problemas.</p><ul><li>Fotografía la planta completa con buena luz</li><li>Añade primeros planos del haz y envés de las hojas</li><li>Si sospechas una plaga, muestra insectos, tallos, uniones y sustrato</li></ul></div><div className="diagnosis-panel" ref={panel}><div className="diagnosis-panel-head"><span>1</span><div><b>Añade imágenes de tu planta o de la plaga</b><small>Puedes subir hasta 4 vistas diferentes</small></div></div>
       <div className="diagnosis-photo-source">
         <label className="dropzone"><span className="upload-icon"><ImagePlus size={28} /></span><b>Elegir de la galería</b><small>Añade entre 1 y 4 fotografías</small><input type="file" accept="image/*" onChange={loadPhoto} /></label>
@@ -153,6 +155,12 @@ export function DiagnosisPage({ plants, addPlant, notify, authenticated }) {
     </div></section>
     <section className="section diagnosis-history"><div className="section-head"><span className="kicker">TU HISTORIAL</span><h2>Consultas anteriores</h2><p>Tus diagnósticos quedan guardados de forma privada en tu cuenta.</p></div>
       {!authenticated ? <div className="empty small">Con una cuenta gratuita podrás guardar tus consultas y volver a verlas aquí.</div> : history.length ? <details className="history-archive"><summary><span><b>Ver consultas guardadas</b><small>{history.length} {history.length === 1 ? "consulta" : "consultas"} en tu historial</small></span><span className="history-archive-action">Desplegar</span></summary><div className="history-list">{history.map((item) => <details key={item.id}><summary><span><b>{item.plantName || "Planta sin identificar"}</b><small>{new Date(item.createdAt).toLocaleDateString("es-ES")} · Análisis avanzado</small></span><span>Ver diagnóstico</span></summary><p>{item.response}</p></details>)}</div></details> : <div className="empty small">Todavía no tienes consultas guardadas.</div>}
+    </section>
+    <section className="section blog-article diagnosis-info">
+      <DataTable table={diagnosisInfo.table} />
+      <Sections sections={diagnosisInfo.sections} />
+      <section className="guide-faq"><h2>Preguntas frecuentes</h2>{diagnosisInfo.faqs.map(([question, answer]) => <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}</section>
+      <p className="blog-guides">Más ayuda: <Link to="/blog/que-le-pasa-a-mi-planta">Tabla de síntomas</Link> · <Link to="/blog/cuidado-plantas-interior">Cómo cuidar plantas de interior</Link> · <Link to="/plantas-guia">Fichas por planta</Link></p>
     </section></>;
 }
 

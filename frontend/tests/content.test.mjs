@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { articleDetails } from "../src/data/articleDetails.js";
 import { articleBySlug, blogArticles } from "../src/data/blogArticles.js";
+import { diagnosisInfo } from "../src/data/diagnosisInfo.js";
 import { plantGuides } from "../src/data/plantGuides.js";
 import { seoLandingPages } from "../src/data/seoLandingPages.js";
 import { clearDraft, readDraft, saveDraft } from "../src/utils/photoDraft.js";
@@ -42,4 +43,10 @@ test("las fichas ampliadas están completas y enlazan a páginas que existen", (
     for (const related of plant.related) assert.ok(plantGuides.some((item) => item.slug === related) && related !== plant.slug, related);
     for (const article of plant.articles) assert.ok(articleBySlug[article], article);
   }
+});
+
+test("los enlaces de las tablas llevan a artículos que existen", () => {
+  const tables = [diagnosisInfo.table, ...Object.values(articleDetails).map((detail) => detail.table)];
+  for (const cell of tables.flatMap((table) => table.rows.flat()).filter((item) => item.to)) assert.ok(articleBySlug[cell.to.replace("/blog/", "")], cell.to);
+  for (const row of diagnosisInfo.table.rows) assert.equal(row.length, diagnosisInfo.table.headers.length, row[0]);
 });

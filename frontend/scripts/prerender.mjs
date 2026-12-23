@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { articleDetails } from "../src/data/articleDetails.js";
 import { articleBySlug, articleDate, blogArticles, relatedArticles } from "../src/data/blogArticles.js";
+import { diagnosisInfo, diagnosisSchema } from "../src/data/diagnosisInfo.js";
 import { plantGuides, relatedGuides } from "../src/data/plantGuides.js";
 import { seoLandingPages } from "../src/data/seoLandingPages.js";
 
@@ -24,7 +25,7 @@ const shell = (content) => `<div class="app prerendered-app">
   <footer><b>PlantLive</b> · ${link("/aplicacion-cuidar-plantas", "App para cuidar plantas")} · ${link("/identificar-plantas-por-foto", "Identificar por foto")} · ${link("/recordatorio-riego-plantas", "Recordatorio de riego")}</footer>
 </div>`;
 
-const cells = (row, tag) => row.map((cell) => `<${tag}>${escapeHtml(cell)}</${tag}>`).join("");
+const cells = (row, tag) => row.map((cell) => `<${tag}>${cell.to ? link(cell.to, cell.label) : escapeHtml(cell)}</${tag}>`).join("");
 const blocks = {
   byline: ({ updated }) => updated ? `<p class="blog-byline">Por PlantLive · Actualizado el <time datetime="${updated}">${articleDate(updated)}</time></p>` : "",
   answer: ({ answer }) => answer ? `<section class="blog-answer"><h2>Respuesta rápida</h2><p>${escapeHtml(answer)}</p></section>` : "",
@@ -86,7 +87,7 @@ const routes = [
     path: "/",
     title: "PlantLive: identificar plantas y aprender a cuidarlas",
     description: "Identifica plantas, descubre qué les pasa y consulta guías sobre hojas amarillas, riego, luz, plagas y cuidados de plantas de interior.",
-    body: shell(`<section class="hero"><div><p class="eyebrow">IDENTIFICAR Y CUIDAR PLANTAS</p><h1>Conoce lo que tu planta necesita</h1><p>Hazle una foto y mira qué le puede estar pasando. Puedes probarlo sin crear una cuenta.</p>${link("/diagnostico", "Hacer foto a mi planta")}</div></section><section class="section seo-discovery"><h2>Guías para cuidar tus plantas</h2><p>${link("/blog/que-le-pasa-a-mi-planta", "¿Qué le pasa a mi planta?")} · ${link("/blog/hojas-amarillas-plantas", "Hojas amarillas en plantas")} · ${link("/blog/exceso-riego-plantas", "Exceso de riego")} · ${link("/blog/puntas-marrones-hojas", "Puntas marrones")} · ${link("/blog/cochinilla-plantas", "Cochinilla")} · ${link("/blog/cuidado-plantas-interior", "Cuidado de plantas de interior")} · ${link("/plantas-guia", "Guías por especie")}</p></section>`),
+    body: shell(`<section class="hero"><div><p class="eyebrow">IDENTIFICAR Y CUIDAR PLANTAS</p><h1>Conoce lo que tu planta necesita</h1><p>Hazle una foto y mira qué le puede estar pasando. Puedes probarlo sin crear una cuenta.</p>${link("/diagnostico", "Hacer foto a mi planta")}</div></section><section class="section seo-discovery"><h2>Guías para cuidar tus plantas</h2><p>${link("/diagnostico", "¿Qué le pasa a mi planta?")} · ${link("/blog/que-le-pasa-a-mi-planta", "Síntomas de una planta enferma")} · ${link("/blog/hojas-amarillas-plantas", "Hojas amarillas en plantas")} · ${link("/blog/exceso-riego-plantas", "Exceso de riego")} · ${link("/blog/puntas-marrones-hojas", "Puntas marrones")} · ${link("/blog/cochinilla-plantas", "Cochinilla")} · ${link("/blog/cuidado-plantas-interior", "Cuidado de plantas de interior")} · ${link("/plantas-guia", "Guías por especie")}</p></section>`),
     schema: { "@context": "https://schema.org", "@graph": [{ "@type": "WebSite", name: "PlantLive", alternateName: "Plant Live", url: `${site}/`, inLanguage: "es" }, { "@type": "Organization", name: "PlantLive", alternateName: "Plant Live", url: `${site}/`, logo: `${site}/brand/plantlive-logo-horizontal.png` }] },
   },
   {
@@ -103,9 +104,10 @@ const routes = [
   },
   {
     path: "/diagnostico",
-    title: "¿Qué le pasa a mi planta? Identificación y diagnóstico · PlantLive",
-    description: "Sube fotos para identificar una planta y obtener orientación sobre hojas amarillas, manchas, plagas, riego y otros problemas frecuentes.",
-    body: shell(`<section class="section"><p class="kicker">DIAGNÓSTICO DE PLANTAS</p><h1>Descubre qué le pasa a tu planta</h1><p>Utiliza fotografías y síntomas para identificar la planta y revisar posibles problemas de riego, luz, raíces o plagas.</p>${link("/blog/que-le-pasa-a-mi-planta", "Cómo revisar una planta paso a paso")}</section>`),
+    title: `${diagnosisInfo.title} · PlantLive`,
+    description: diagnosisInfo.description,
+    body: shell(`<section class="section blog-article"><p class="kicker">DIAGNÓSTICO DE PLANTAS</p><h1>${escapeHtml(diagnosisInfo.heading.join(" "))}</h1><p class="blog-lead">${escapeHtml(diagnosisInfo.lead)}</p>${blocks.table(diagnosisInfo)}${blocks.sections(diagnosisInfo)}<section class="guide-faq"><h2>Preguntas frecuentes</h2>${diagnosisInfo.faqs.map(([question, answer]) => `<details><summary>${escapeHtml(question)}</summary><p>${escapeHtml(answer)}</p></details>`).join("")}</section><p class="blog-guides">Más ayuda: ${link("/blog/que-le-pasa-a-mi-planta", "Tabla de síntomas")} · ${link("/blog/cuidado-plantas-interior", "Cómo cuidar plantas de interior")} · ${link("/plantas-guia", "Fichas por planta")}</p></section>`),
+    schema: { "@context": "https://schema.org", "@graph": diagnosisSchema(site) },
   },
   {
     path: "/chatbot",
