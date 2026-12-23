@@ -155,3 +155,6 @@ body:has(:is(.modal-backdrop,.onboarding-backdrop,.profile-crop-backdrop)) .feed
   .blog-table td+td{margin-top:8px}
   .blog-table td+td::before{content:attr(data-label) ": ";font-weight:700}
 }
+
+/* Compartir el diagnóstico */
+.share-button{width:100%;min-height:46px;justify-content:center;font-size:15px}

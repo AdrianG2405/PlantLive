@@ -6,6 +6,7 @@ import { articleBySlug, blogArticles } from "../src/data/blogArticles.js";
 import { diagnosisInfo } from "../src/data/diagnosisInfo.js";
 import { plantGuides } from "../src/data/plantGuides.js";
 import { seoLandingPages } from "../src/data/seoLandingPages.js";
+import { diagnosisShareText, SHARE_URL } from "../src/utils/share.js";
 import { clearDraft, readDraft, saveDraft } from "../src/utils/photoDraft.js";
 
 test("todas las guías públicas están en el sitemap y no se repiten", async () => {
@@ -49,4 +50,17 @@ test("los enlaces de las tablas llevan a artículos que existen", () => {
   const tables = [diagnosisInfo.table, ...Object.values(articleDetails).map((detail) => detail.table)];
   for (const cell of tables.flatMap((table) => table.rows.flat()).filter((item) => item.to)) assert.ok(articleBySlug[cell.to.replace("/blog/", "")], cell.to);
   for (const row of diagnosisInfo.table.rows) assert.equal(row.length, diagnosisInfo.table.headers.length, row[0]);
+});
+
+test("el texto para compartir es corto, lleva el enlace y no incluye el resto del análisis", () => {
+  const long = "Riega solo cuando la tierra esté seca y vacía siempre el plato. ".repeat(12);
+  const text = diagnosisShareText([
+    { title: "LO QUE VEO", text: "detalle que no se comparte" },
+    { title: "CAUSA MÁS PROBABLE", text: "Exceso de riego." },
+    { title: "QUÉ HACER AHORA", text: long },
+  ], "Poto");
+  assert.ok(text.includes("Planta: Poto") && text.includes("Exceso de riego.") && text.endsWith(SHARE_URL));
+  assert.ok(!text.includes("detalle que no se comparte"));
+  assert.ok(text.length < 480, String(text.length));
+  assert.ok(diagnosisShareText([{ title: "Resultado del análisis", text: "x" }]).endsWith(SHARE_URL));
 });
