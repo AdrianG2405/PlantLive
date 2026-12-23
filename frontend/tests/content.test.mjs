@@ -35,3 +35,11 @@ test("los artículos ampliados están completos y enlazan a páginas que existen
   }
   for (const article of blogArticles) assert.ok((articleDetails[article.slug] || article).sections.length, article.slug);
 });
+
+test("las fichas ampliadas están completas y enlazan a páginas que existen", () => {
+  for (const plant of plantGuides.filter((item) => item.updated)) {
+    for (const row of plant.table.rows) assert.equal(row.length, plant.table.headers.length, row[0]);
+    for (const related of plant.related) assert.ok(plantGuides.some((item) => item.slug === related) && related !== plant.slug, related);
+    for (const article of plant.articles) assert.ok(articleBySlug[article], article);
+  }
+});

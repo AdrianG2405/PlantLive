@@ -2,8 +2,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { articleDetails } from "../src/data/articleDetails.js";
-import { articleDate, blogArticles, relatedArticles } from "../src/data/blogArticles.js";
-import { plantGuides } from "../src/data/plantGuides.js";
+import { articleBySlug, articleDate, blogArticles, relatedArticles } from "../src/data/blogArticles.js";
+import { plantGuides, relatedGuides } from "../src/data/plantGuides.js";
 import { seoLandingPages } from "../src/data/seoLandingPages.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -24,23 +24,32 @@ const shell = (content) => `<div class="app prerendered-app">
   <footer><b>PlantLive</b> · ${link("/aplicacion-cuidar-plantas", "App para cuidar plantas")} · ${link("/identificar-plantas-por-foto", "Identificar por foto")} · ${link("/recordatorio-riego-plantas", "Recordatorio de riego")}</footer>
 </div>`;
 
+const cells = (row, tag) => row.map((cell) => `<${tag}>${escapeHtml(cell)}</${tag}>`).join("");
+const blocks = {
+  byline: ({ updated }) => updated ? `<p class="blog-byline">Por PlantLive · Actualizado el <time datetime="${updated}">${articleDate(updated)}</time></p>` : "",
+  answer: ({ answer }) => answer ? `<section class="blog-answer"><h2>Respuesta rápida</h2><p>${escapeHtml(answer)}</p></section>` : "",
+  table: ({ table }) => table ? `<section class="blog-table"><h2>${escapeHtml(table.title)}</h2><table><thead><tr>${cells(table.headers, "th")}</tr></thead><tbody>${table.rows.map((row) => `<tr>${cells(row, "td")}</tr>`).join("")}</tbody></table></section>` : "",
+  sections: ({ sections = [] }) => sections.map(([heading, ...body]) => `<section class="blog-content-section"><div><h2>${escapeHtml(heading)}</h2>${body.map((text) => `<p>${escapeHtml(text)}</p>`).join("")}</div></section>`).join(""),
+  sources: ({ sources }) => sources ? `<section class="blog-sources"><h2>Fuentes consultadas</h2><ul>${sources.map(([label, url]) => `<li>${link(url, label)} (en inglés)</li>`).join("")}</ul></section>` : "",
+};
+const articleDates = (item) => item.updated ? { datePublished: item.published, dateModified: item.updated } : {};
+
 const articleMarkup = (summary) => {
   const article = { ...summary, ...articleDetails[summary.slug] };
-  const cells = (row, tag) => row.map((cell) => `<${tag}>${escapeHtml(cell)}</${tag}>`).join("");
   return shell(`<article class="section blog-article">
   ${link("/blog", "← Todas las guías")}
   <p class="kicker">${escapeHtml(article.category)}</p>
   <h1>${escapeHtml(article.title)}</h1>
-  ${article.updated ? `<p class="blog-byline">Por PlantLive · Actualizado el <time datetime="${article.updated}">${articleDate(article.updated)}</time></p>` : ""}
+  ${blocks.byline(article)}
   <p class="blog-lead">${escapeHtml(article.intro)}</p>
-  ${article.answer ? `<section class="blog-answer"><h2>Respuesta rápida</h2><p>${escapeHtml(article.answer)}</p></section>` : ""}
-  ${article.table ? `<section class="blog-table"><h2>${escapeHtml(article.table.title)}</h2><table><thead><tr>${cells(article.table.headers, "th")}</tr></thead><tbody>${article.table.rows.map((row) => `<tr>${cells(row, "td")}</tr>`).join("")}</tbody></table></section>` : ""}
-  ${article.sections.map(([heading, ...body]) => `<section class="blog-content-section"><div><h2>${escapeHtml(heading)}</h2>${body.map((text) => `<p>${escapeHtml(text)}</p>`).join("")}</div></section>`).join("")}
+  ${blocks.answer(article)}
+  ${blocks.table(article)}
+  ${blocks.sections(article)}
   <aside class="blog-tip-box"><h2>Resumen práctico</h2>${article.tips.map((tip) => `<p>${escapeHtml(tip)}</p>`).join("")}</aside>
   <p>${link(article.ctaTo, article.cta)}</p>
   ${article.faqs ? `<section class="guide-faq"><h2>Preguntas frecuentes</h2>${article.faqs.map(([question, answer]) => `<details><summary>${escapeHtml(question)}</summary><p>${escapeHtml(answer)}</p></details>`).join("")}</section>` : ""}
   ${article.guides ? `<p class="blog-guides">Cuidados por planta: ${article.guides.map((slug) => link(`/plantas-guia/${slug}`, plantGuides.find((plant) => plant.slug === slug).commonName)).join(" · ")}</p>` : ""}
-  ${article.sources ? `<section class="blog-sources"><h2>Fuentes consultadas</h2><ul>${article.sources.map(([label, url]) => `<li>${link(url, label)} (en inglés)</li>`).join("")}</ul></section>` : ""}
+  ${blocks.sources(article)}
   <section class="related-articles"><h2>También puede ayudarte</h2><div>${relatedArticles(summary, article.related).map((item) => link(`/blog/${item.slug}`, item.title)).join(" ")}</div></section>
 </article>`);
 };
@@ -50,10 +59,17 @@ const guideMarkup = (plant) => shell(`<article class="section plant-guide-detail
   <p class="kicker">GUÍA DE CUIDADOS</p>
   <h1>${escapeHtml(plant.title)}</h1>
   <p><i>${escapeHtml(plant.scientificName)}</i></p>
+  ${blocks.byline(plant)}
   <p class="guide-lead">${escapeHtml(plant.summary)}</p>
+  ${blocks.answer(plant)}
   <section class="guide-care-grid">${Object.entries(plant.care).map(([heading, body]) => `<article><h2>${escapeHtml(heading)}</h2><p>${escapeHtml(body)}</p></article>`).join("")}</section>
+  ${blocks.table(plant)}
+  ${blocks.sections(plant)}
   <section class="guide-problems"><div><h2>Problemas frecuentes</h2>${plant.problems.map((problem) => `<p>${escapeHtml(problem)}</p>`).join("")}</div></section>
   <section class="guide-faq"><h2>Preguntas frecuentes sobre ${escapeHtml(plant.commonName)}</h2>${plant.faqs.map(([question, answer]) => `<details><summary>${escapeHtml(question)}</summary><p>${escapeHtml(answer)}</p></details>`).join("")}</section>
+  ${plant.articles ? `<p class="blog-guides">Más ayuda: ${plant.articles.map((slug) => link(`/blog/${slug}`, articleBySlug[slug].title)).join(" · ")}</p>` : ""}
+  ${blocks.sources(plant)}
+  <section class="related-articles"><h2>Otras plantas de interior</h2><div>${relatedGuides(plant).map((item) => link(`/plantas-guia/${item.slug}`, item.commonName)).join(" ")}</div></section>
 </article>`);
 
 const landingMarkup = (page) => shell(`<article class="section blog-article seo-landing-page">
@@ -126,7 +142,7 @@ for (const article of blogArticles) {
     title: `${article.title} · PlantLive`,
     description: article.description,
     body: articleMarkup(article),
-    schema: { "@context": "https://schema.org", "@type": "Article", headline: article.title, description: article.description, mainEntityOfPage: `${site}/blog/${article.slug}`, ...(article.updated ? { datePublished: article.published, dateModified: article.updated } : {}), author: { "@type": "Organization", name: "PlantLive" }, inLanguage: "es" },
+    schema: { "@context": "https://schema.org", "@type": "Article", headline: article.title, description: article.description, mainEntityOfPage: `${site}/blog/${article.slug}`, ...articleDates(article), author: { "@type": "Organization", name: "PlantLive" }, inLanguage: "es" },
   });
 }
 
@@ -137,7 +153,7 @@ for (const plant of plantGuides) {
     description: plant.description,
     body: guideMarkup(plant),
     schema: { "@context": "https://schema.org", "@graph": [
-      { "@type": "Article", headline: plant.title, description: plant.description, mainEntityOfPage: `${site}/plantas-guia/${plant.slug}`, author: { "@type": "Organization", name: "PlantLive" }, about: { "@type": "Thing", name: plant.commonName, alternateName: [plant.scientificName, ...plant.aliases] }, inLanguage: "es" },
+      { "@type": "Article", headline: plant.title, description: plant.description, mainEntityOfPage: `${site}/plantas-guia/${plant.slug}`, ...articleDates(plant), author: { "@type": "Organization", name: "PlantLive" }, about: { "@type": "Thing", name: plant.commonName, alternateName: [plant.scientificName, ...plant.aliases] }, inLanguage: "es" },
       { "@type": "FAQPage", mainEntity: plant.faqs.map(([question, answer]) => ({ "@type": "Question", name: question, acceptedAnswer: { "@type": "Answer", text: answer } })) },
     ] },
   });
