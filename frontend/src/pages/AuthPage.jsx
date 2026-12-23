@@ -8,16 +8,16 @@ import { getSavedPassword, hasNativePasswordManager, savePassword } from "../uti
 
 export function AuthPage({ notify }) {
   const { user, authenticate } = useAuth();
-  const [mode, setMode] = useState("login");
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [mode, setMode] = useState(location.state?.mode === "register" ? "register" : "login");
   const [form, setForm] = useState({ name: "", email: "", password: "", acceptLegal: false });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [recoverySent, setRecoverySent] = useState(false);
   const [verificationEmail, setVerificationEmail] = useState("");
   const [errors, setErrors] = useState({});
-  const navigate = useNavigate();
-  const location = useLocation();
-  if (user) return <Navigate to="/plantas" replace />;
+  if (user) return <Navigate to={location.state?.from || "/plantas"} replace />;
   const validate = () => {
     const next = {};
     if (mode === "register" && form.name.trim().length < 2) next.name = "Escribe al menos 2 caracteres.";
@@ -50,10 +50,13 @@ export function AuthPage({ notify }) {
       if (mode === "login") savePassword(form.email.trim(), form.password).catch(() => {});
       notify(mode === "login" ? "Bienvenido de nuevo." : "Tu cuenta está lista.");
       navigate(location.state?.from || "/plantas", { replace: true });
-    } catch (error) { notify(error.message); }
-    finally { setLoading(false); }
+    } catch (error) {
+      // Cuenta sin verificar: se ofrece reenviar el correo en lugar de dejar al usuario bloqueado.
+      if (mode === "login" && error.status === 403) setVerificationEmail(form.email.trim());
+      notify(error.message);
+    } finally { setLoading(false); }
   };
-  if (verificationEmail) return <section className="verification-page section"><Leaf size={48} /><h1>Revisa tu correo</h1><p>Hemos enviado un enlace a <b>{verificationEmail}</b>. Ábrelo para activar tu cuenta antes de iniciar sesión.</p><button className="primary" onClick={async () => { try { await authApi.resendVerification(verificationEmail); notify("Si la cuenta sigue pendiente, recibirás un nuevo enlace."); } catch (error) { notify(error.message); } }}>Reenviar correo</button><button className="auth-switch" onClick={() => { setVerificationEmail(""); setMode("login"); }}>Ya lo he activado: iniciar sesión</button></section>;
+  if (verificationEmail) return <section className="verification-page section"><Leaf size={48} /><h1>Revisa tu correo</h1><p>Busca el enlace que enviamos a <b>{verificationEmail}</b> y ábrelo para activar tu cuenta. Mira también en la carpeta de spam.</p><button className="primary" onClick={async () => { try { await authApi.resendVerification(verificationEmail); notify("Si la cuenta sigue pendiente, recibirás un nuevo enlace."); } catch (error) { notify(error.message); } }}>Reenviar correo</button><button className="auth-switch" onClick={() => { setVerificationEmail(""); setMode("login"); }}>Ya lo he activado: iniciar sesión</button></section>;
   return <section className="auth-page"><div className="auth-art"><span><Leaf size={30} /></span><h1>Tu jardín,<br />siempre contigo.</h1><p>Guarda plantas, diagnósticos y recordatorios en una cuenta personal.</p></div>
     <div className="auth-panel"><div className="auth-card"><span className="kicker">{mode === "login" ? "BIENVENIDO" : mode === "forgot" ? "RECUPERAR ACCESO" : "EMPIEZA TU JARDÍN"}</span><h2>{mode === "login" ? "Iniciar sesión" : mode === "forgot" ? "¿Olvidaste la contraseña?" : "Crear una cuenta"}</h2>
       <p>{mode === "login" ? "Accede a tus plantas y cuidados." : mode === "forgot" ? "Escribe tu email y te enviaremos los pasos para volver a entrar." : "Tus plantas quedarán guardadas en tu perfil."}</p>

@@ -1,19 +1,21 @@
-import { useEffect, useState } from "react";
-import { AlertTriangle, CalendarPlus, Camera, CheckCircle2, Eye, ImagePlus, Leaf, Plus, ScanSearch, ShieldCheck, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, CalendarPlus, Camera, CheckCircle2, Eye, ImagePlus, Leaf, Plus, ScanSearch, ShieldCheck, Sparkles, ThumbsDown, ThumbsUp, UserPlus } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { createCareProfile, diagnosePlant, findPlantPhoto, userDataApi } from "../services/plantliveApi";
+import { createCareProfile, diagnosePlant, diagnosePlantAsGuest, findPlantPhoto, userDataApi } from "../services/plantliveApi";
 import { trackEvent } from "../utils/analytics";
 import { capturePhoto } from "../utils/nativeCamera";
 import { addDaysIso, isoDate } from "../utils/dates";
 import { prepareImage } from "../utils/image";
+import { clearDraft, readDraft, saveDraft } from "../utils/photoDraft";
 
 export function DiagnosisPage({ plants, addPlant, notify, authenticated }) {
   const navigate = useNavigate();
-  const [photos, setPhotos] = useState([]);
-  const [symptoms, setSymptoms] = useState("");
+  const [draft] = useState(readDraft);
+  const [photos, setPhotos] = useState(draft?.photos || []);
+  const [symptoms, setSymptoms] = useState(draft?.symptoms || "");
   const [plantId, setPlantId] = useState("");
-  const [diagnosis, setDiagnosis] = useState("");
-  const [identifiedPlant, setIdentifiedPlant] = useState(null);
+  const [diagnosis, setDiagnosis] = useState(draft?.diagnosis || "");
+  const [identifiedPlant, setIdentifiedPlant] = useState(draft?.identifiedPlant || null);
   const [addingPlant, setAddingPlant] = useState(false);
   const [feedbackSent, setFeedbackSent] = useState(false);
   const [history, setHistory] = useState([]);
@@ -24,11 +26,26 @@ export function DiagnosisPage({ plants, addPlant, notify, authenticated }) {
     if (authenticated) {
       userDataApi.diagnoses().then(setHistory).catch(() => {});
       userDataApi.settings().then((settings) => setAiConsent(settings.aiConsent)).catch(() => {});
+    } else {
+      setHistory([]);
+      setAiConsent(false);
     }
   }, [authenticated]);
+  useEffect(() => {
+    // Un análisis hecho con cuenta ya está en el historial; el resto se conserva en el dispositivo.
+    if (photos.length && !(authenticated && diagnosis)) saveDraft({ photos, symptoms, diagnosis, identifiedPlant });
+    else clearDraft();
+  }, [photos, symptoms, diagnosis, identifiedPlant, authenticated]);
+  const panel = useRef(null);
+  const result = useRef(null);
+  useEffect(() => {
+    if (draft) (draft.diagnosis ? result : panel).current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [draft]);
+  const goToSignUp = () => navigate("/acceso", { state: { from: "/diagnostico", mode: "register" } });
   const loadPhoto = async (event) => {
     const file = event.target.files[0];
     if (!file) return;
+    if (photos.length >= 4) { event.target.value = ""; return notify("Ya tienes 4 fotografías. Quita una para añadir otra."); }
     try {
       const { dataUrl: optimized } = await prepareImage(file, { max: 1024, quality: .76 });
       setPhotos((current) => [...current, optimized].slice(0, 4));
@@ -37,25 +54,33 @@ export function DiagnosisPage({ plants, addPlant, notify, authenticated }) {
     finally { event.target.value = ""; }
   };
   const diagnose = async () => {
-    if (!authenticated) {
-      notify("Inicia sesión para analizar la planta y guardar el diagnóstico.");
-      navigate("/acceso", { state: { from: "/diagnostico" } });
-      return;
-    }
-    if (!aiConsent) return notify("Acepta el análisis externo debajo de las fotografías para continuar.");
-    if (!photos.length) return notify("Selecciona al menos una fotografía.");
+    if (!photos.length) return notify("Haz o elige al menos una fotografía.");
+    if (!aiConsent) return notify("Marca la casilla «Acepto el análisis externo» para continuar.");
+    const previous = { diagnosis, identifiedPlant };
     setLoading(true); setDiagnosis(""); setIdentifiedPlant(null); setFeedbackSent(false);
     try {
       const plant = plants.find((item) => item.instanceId === plantId);
-      const data = await diagnosePlant({ imagenes: photos, sintomas: symptoms, planta: plant?.nombreCientifico });
-      trackEvent("diagnosis_completed", { has_known_plant: Boolean(plant), photo_count: photos.length });
+      const data = authenticated
+        ? await diagnosePlant({ imagenes: photos, sintomas: symptoms, planta: plant?.nombreCientifico })
+        : await diagnosePlantAsGuest({ imagenes: photos, sintomas: symptoms, aceptaAnalisis: aiConsent });
+      trackEvent("diagnosis_completed", { has_known_plant: Boolean(plant), photo_count: photos.length, guest: !authenticated });
       setDiagnosis(data.respuesta);
       if (data.identifiedPlant?.nombreCientifico) setIdentifiedPlant(data.identifiedPlant);
-      loadHistory();
-    } catch (error) { notify(error.message); }
+      if (authenticated) loadHistory();
+      window.setTimeout(() => result.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    } catch (error) {
+      // Un intento fallido no borra el resultado que ya se había conseguido.
+      setDiagnosis(previous.diagnosis); setIdentifiedPlant(previous.identifiedPlant);
+      // Sin análisis de prueba disponibles se continúa con cuenta, sin perder la foto.
+      if (!authenticated && [401, 404, 429].includes(error.status)) {
+        notify(`${error.status === 404 ? "Crea una cuenta gratis para analizar tu planta" : error.message}. Tu foto te espera aquí.`);
+        goToSignUp();
+      } else notify(error.message);
+    }
     finally { setLoading(false); }
   };
   const changeConsent = async (accepted) => {
+    if (!authenticated) return setAiConsent(accepted);
     try {
       await userDataApi.updateSettings({ aiConsent: accepted });
       setAiConsent(accepted);
@@ -105,20 +130,21 @@ export function DiagnosisPage({ plants, addPlant, notify, authenticated }) {
   };
   const sections = diagnosis ? parseDiagnosis(diagnosis) : [];
   return <><section className="diagnosis-hero"><div><span className="kicker light">IDENTIFICA · PLAGAS · CUIDADOS</span><h1>Conoce tu planta<br /><em>a partir de una foto.</em></h1><p>Identifica la especie, revisa manchas o daños y busca señales compatibles con plagas para saber qué hacer a continuación.</p><div className="diagnosis-trust"><span><ShieldCheck size={16} /> Tú decides qué fotos analizar</span><span><Sparkles size={16} /> Orientación sobre plagas y cuidados</span></div></div><div className="diagnosis-hero-steps"><article><b>01</b><span>Sube una foto</span></article><article><b>02</b><span>Identifica plagas o daños</span></article><article><b>03</b><span>Recibe los siguientes pasos</span></article></div></section>
-    <section className="section doctor diagnosis-doctor"><div className="doctor-copy"><span className="kicker light">ANÁLISIS VISUAL Y PLAGAS</span><h2>Una buena foto ayuda a acertar</h2><p>Puedes identificar una planta, revisar su estado y buscar indicios de cochinilla, araña roja, trips, pulgón, hongos u otros problemas.</p><ul><li>Fotografía la planta completa con buena luz</li><li>Añade primeros planos del haz y envés de las hojas</li><li>Si sospechas una plaga, muestra insectos, tallos, uniones y sustrato</li></ul></div><div className="diagnosis-panel"><div className="diagnosis-panel-head"><span>1</span><div><b>Añade imágenes de tu planta o de la plaga</b><small>Puedes subir hasta 4 vistas diferentes</small></div></div>
+    <section className="section doctor diagnosis-doctor"><div className="doctor-copy"><span className="kicker light">ANÁLISIS VISUAL Y PLAGAS</span><h2>Una buena foto ayuda a acertar</h2><p>Puedes identificar una planta, revisar su estado y buscar indicios de cochinilla, araña roja, trips, pulgón, hongos u otros problemas.</p><ul><li>Fotografía la planta completa con buena luz</li><li>Añade primeros planos del haz y envés de las hojas</li><li>Si sospechas una plaga, muestra insectos, tallos, uniones y sustrato</li></ul></div><div className="diagnosis-panel" ref={panel}><div className="diagnosis-panel-head"><span>1</span><div><b>Añade imágenes de tu planta o de la plaga</b><small>Puedes subir hasta 4 vistas diferentes</small></div></div>
       <div className="diagnosis-photo-source">
-        <label className="dropzone"><span className="upload-icon"><ImagePlus size={28} /></span><b>Elegir de la galería</b><small>Añade entre 1 y 4 fotografías</small><input type="file" accept="image/jpeg,image/png,image/webp" onChange={loadPhoto} /></label>
+        <label className="dropzone"><span className="upload-icon"><ImagePlus size={28} /></span><b>Elegir de la galería</b><small>Añade entre 1 y 4 fotografías</small><input type="file" accept="image/*" onChange={loadPhoto} /></label>
         <button type="button" className="camera-capture" onClick={() => capturePhoto(loadPhoto, notify)}><Camera size={20} /><span><b>Hacer foto ahora</b><small>Abre directamente la cámara trasera</small></span></button>
       </div>
       {!!photos.length && <div className="diagnosis-photos">{photos.map((item, index) => <button key={index} aria-label={`Quitar foto ${index + 1}`} onClick={() => setPhotos(photos.filter((_, photoIndex) => photoIndex !== index))}><img src={item} alt={`Vista ${index + 1}`} /><span>×</span></button>)}</div>}
       <div className="diagnosis-field-group"><div className="diagnosis-panel-head compact"><span>2</span><div><b>Cuéntanos lo que sabes</b><small>Es opcional, pero mejora el análisis</small></div></div><label><span>¿Ya está en tu jardín?</span><select value={plantId} onChange={(event) => setPlantId(event.target.value)}><option value="">No sé qué planta es — identificar con la foto</option>{plants.map((plant) => <option key={plant.instanceId} value={plant.instanceId}>{plant.nickname}</option>)}</select></label><label><span>¿Qué has observado?</span><textarea value={symptoms} onChange={(event) => setSymptoms(event.target.value)} placeholder="Ej. Tiene manchas amarillas desde hace una semana y la riego cada 4 días…" /></label></div>
-      <label className="diagnosis-consent"><input type="checkbox" checked={aiConsent} disabled={!authenticated} onChange={(event) => changeConsent(event.target.checked)} /><span><b>Acepto el análisis externo de estas fotografías</b><small>Proveedores tecnológicos especializados las procesarán para identificar la especie y orientar el diagnóstico. La fotografía no se guarda en el historial.</small></span></label>
+      <label className="diagnosis-consent"><input type="checkbox" checked={aiConsent} onChange={(event) => changeConsent(event.target.checked)} /><span><b>Acepto el análisis externo de estas fotografías</b><small>Google Gemini y Plant.id las procesarán para identificar la especie y orientar el diagnóstico. PlantLive no guarda estas fotografías en su servidor.</small></span></label>
       <button className="primary diagnosis-button" onClick={diagnose} disabled={loading}>{loading ? <><span className="spinner" /> Identificando y analizando…</> : <><ScanSearch size={19} /> Identificar y analizar mi planta</>}</button>
+      {!authenticated && !diagnosis && <small className="guest-note">Puedes probarlo gratis sin crear una cuenta.</small>}
       {loading && <div className="analysis-progress"><Sparkles size={18} /><div><b>PlantLive está observando la imagen</b><small>Identificando especie, síntomas y posibles cuidados…</small></div></div>}
-      {diagnosis && <div className="diagnosis-result structured-result"><div className="diagnosis-result-head"><span className="result-icon"><Sparkles size={19} /></span><div><b>Orientación de PlantLive</b><small>Análisis visual avanzado</small></div></div><div className="diagnosis-sections">{sections.map((section) => <article key={section.title} className={section.tone}><span>{section.icon}</span><div><h3>{section.title}</h3><p>{section.text}</p></div></article>)}</div>{identifiedPlant?.nombreCientifico && <button className="primary identified-add-button" onClick={addIdentifiedPlant} disabled={addingPlant}><Plus size={17} /> {addingPlant ? "Preparando ficha…" : `Añadir ${identifiedPlant.nombreComun || "esta planta"} a Mis plantas`}</button>}<button className="followup-button" onClick={scheduleReview}><CalendarPlus size={16} /> Revisar evolución en 7 días</button>{feedbackSent ? <div className="feedback-thanks">Valoración enviada</div> : <div className="diagnosis-feedback"><span>¿Te ha resultado útil?</span><button onClick={() => rateDiagnosis(1)} aria-label="Sí, fue útil"><ThumbsUp size={15} /></button><button onClick={() => rateDiagnosis(-1)} aria-label="No fue útil"><ThumbsDown size={15} /></button></div>}<small className="diagnosis-disclaimer">Orientación basada en fotografías; no sustituye una inspección profesional.</small></div>}
+      {diagnosis && <div className="diagnosis-result structured-result" ref={result}><div className="diagnosis-result-head"><span className="result-icon"><Sparkles size={19} /></span><div><b>Orientación de PlantLive</b><small>Análisis visual avanzado</small></div></div><div className="diagnosis-sections">{sections.map((section) => <article key={section.title} className={section.tone}><span>{section.icon}</span><div><h3>{section.title}</h3><p>{section.text}</p></div></article>)}</div>{!authenticated && <div className="guest-save"><b>¿Quieres guardar tu planta?</b><p>Crea una cuenta gratis para añadirla a tu jardín y recibir recordatorios de riego. No perderás este resultado.</p><button className="primary" onClick={goToSignUp}><UserPlus size={17} /> Crear cuenta gratis</button></div>}{authenticated && <>{identifiedPlant?.nombreCientifico && <button className="primary identified-add-button" onClick={addIdentifiedPlant} disabled={addingPlant}><Plus size={17} /> {addingPlant ? "Preparando ficha…" : `Añadir ${identifiedPlant.nombreComun || "esta planta"} a Mis plantas`}</button>}<button className="followup-button" onClick={scheduleReview}><CalendarPlus size={16} /> Revisar evolución en 7 días</button>{feedbackSent ? <div className="feedback-thanks">Valoración enviada</div> : <div className="diagnosis-feedback"><span>¿Te ha resultado útil?</span><button onClick={() => rateDiagnosis(1)} aria-label="Sí, fue útil"><ThumbsUp size={15} /></button><button onClick={() => rateDiagnosis(-1)} aria-label="No fue útil"><ThumbsDown size={15} /></button></div>}</>}<small className="diagnosis-disclaimer">Orientación basada en fotografías; no sustituye una inspección profesional.</small></div>}
     </div></section>
     <section className="section diagnosis-history"><div className="section-head"><span className="kicker">TU HISTORIAL</span><h2>Consultas anteriores</h2><p>Tus diagnósticos quedan guardados de forma privada en tu cuenta.</p></div>
-      {history.length ? <details className="history-archive"><summary><span><b>Ver consultas guardadas</b><small>{history.length} {history.length === 1 ? "consulta" : "consultas"} en tu historial</small></span><span className="history-archive-action">Desplegar</span></summary><div className="history-list">{history.map((item) => <details key={item.id}><summary><span><b>{item.plantName || "Planta sin identificar"}</b><small>{new Date(item.createdAt).toLocaleDateString("es-ES")} · Análisis avanzado</small></span><span>Ver diagnóstico</span></summary><p>{item.response}</p></details>)}</div></details> : <div className="empty small">Todavía no tienes consultas guardadas.</div>}
+      {!authenticated ? <div className="empty small">Con una cuenta gratuita podrás guardar tus consultas y volver a verlas aquí.</div> : history.length ? <details className="history-archive"><summary><span><b>Ver consultas guardadas</b><small>{history.length} {history.length === 1 ? "consulta" : "consultas"} en tu historial</small></span><span className="history-archive-action">Desplegar</span></summary><div className="history-list">{history.map((item) => <details key={item.id}><summary><span><b>{item.plantName || "Planta sin identificar"}</b><small>{new Date(item.createdAt).toLocaleDateString("es-ES")} · Análisis avanzado</small></span><span>Ver diagnóstico</span></summary><p>{item.response}</p></details>)}</div></details> : <div className="empty small">Todavía no tienes consultas guardadas.</div>}
     </section></>;
 }
 

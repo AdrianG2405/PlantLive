@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { authApi } from "../services/plantliveApi";
+import { clearDraft } from "../utils/photoDraft";
 import { AuthContext } from "./authStore";
 
 const readToken = () => {
@@ -69,6 +70,7 @@ export function AuthProvider({ children }) {
   const logout = async () => {
     try { await authApi.logout(); } catch { /* La sesión puede haber sido revocada en otro dispositivo. */ } finally {
       clearToken();
+      clearDraft();
       setUser(null);
     }
   };

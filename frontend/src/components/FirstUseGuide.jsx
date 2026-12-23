@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, Bot, CalendarDays, Camera, CheckCircle2, Leaf, Search, Sparkles, X } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { trackEvent } from "../utils/analytics";
 
 const steps = [
@@ -14,11 +14,13 @@ export function FirstUseGuide({ user, plantCount, loadingPlants }) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(0);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const storageKey = user ? `plantlive-onboarding-${user.id}` : "";
   useEffect(() => {
-    if (!user || loadingPlants || plantCount > 0) return;
+    // Quien vuelve a por su foto tras registrarse no debe encontrarla tapada.
+    if (!user || loadingPlants || plantCount > 0 || pathname === "/diagnostico") return;
     try { if (!localStorage.getItem(storageKey)) { setOpen(true); trackEvent("onboarding_started"); } } catch { setOpen(true); }
-  }, [loadingPlants, plantCount, storageKey, user]);
+  }, [loadingPlants, plantCount, pathname, storageKey, user]);
   useEffect(() => {
     const reopen = () => { setStep(0); setOpen(true); };
     window.addEventListener("plantlive:open-onboarding", reopen);

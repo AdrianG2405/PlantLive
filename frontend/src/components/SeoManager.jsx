@@ -44,19 +44,22 @@ export function SeoManager() {
     const plant = plantGuideBySlug[plantSlug];
     const landing = seoLandingPageBySlug[pathname.slice(1)];
     const page = landing ? { title: `${landing.title} · PlantLive`, description: landing.description } : plant ? { title: `${plant.title} · PlantLive`, description: plant.description } : article ? { title: `${article.title} · PlantLive`, description: article.description } : (pages[pathname] || DEFAULT);
-    const canonicalUrl = `${SITE}${pathname === "/" ? "" : pathname}`;
+    const canonicalUrl = `${SITE}${pathname}`;
     document.title = page.title;
     setMeta("description", page.description);
     setMeta("robots", privatePaths.has(pathname) ? "noindex, nofollow" : "index, follow");
     setMeta("og:title", page.title, true);
     setMeta("og:description", page.description, true);
     setMeta("og:url", canonicalUrl, true);
+    setMeta("og:type", plant || article || landing ? "article" : "website", true);
     setMeta("twitter:title", page.title);
     setMeta("twitter:description", page.description);
     let canonical = document.head.querySelector('link[rel="canonical"]');
     if (!canonical) { canonical = document.createElement("link"); canonical.rel = "canonical"; document.head.appendChild(canonical); }
     canonical.href = canonicalUrl;
+    // La versión estática describe solo la primera página abierta: se retira para no duplicar datos.
     document.getElementById("plantlive-structured-data")?.remove();
+    if (plant || article || landing || pathname !== "/") document.getElementById("plantlive-static-structured-data")?.remove();
     if (plant || article || landing) {
       const structured = document.createElement("script");
       structured.id = "plantlive-structured-data";

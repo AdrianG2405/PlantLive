@@ -51,3 +51,30 @@
 body:has(:is(.modal-backdrop,.onboarding-backdrop,.profile-crop-backdrop)) .feedback-launcher{display:none}
 .consent-copy svg{flex:none}
 .garden-today + .garden-overview{margin-top:18px}
+/* Hacer la foto es lo primero, también desde la portada. */
+.hero-photo-actions{display:flex;flex-wrap:wrap;gap:11px;margin-top:26px}
+.hero-photo-actions .primary.big{display:inline-flex;align-items:center;justify-content:center;gap:9px;margin:0}
+.hero-gallery{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 20px;border:1px solid var(--line);border-radius:12px;background:var(--surface,#fff);color:var(--ink);font-weight:750;cursor:pointer}
+.hero-gallery input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.hero-gallery:focus-within{outline:3px solid var(--green-2);outline-offset:2px}
+.hero-search-link{display:inline-flex;align-items:center;gap:7px;min-height:44px;margin-top:10px;color:var(--ink);font-weight:700}
+.guest-note{text-align:center;color:var(--muted)}
+.guest-save{display:grid;gap:8px;margin-top:16px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--cream);color:var(--ink)}
+.guest-save p{margin:0;color:var(--muted);line-height:1.5}
+.guest-save .primary{display:flex;align-items:center;justify-content:center;gap:8px}
+.diagnosis-panel,.diagnosis-result{scroll-margin-top:80px}
+@media(max-width:700px){
+  .hero{padding-top:34px}
+  .hero-photo-actions{display:grid}
+  .diagnosis-hero{min-height:0;padding:28px 18px 24px}
+  .diagnosis-hero h1{font-size:34px;margin:10px 0}
+  .diagnosis-hero p{margin:0;line-height:1.5}
+  .diagnosis-hero-steps,.diagnosis-trust{display:none}
+  .diagnosis-doctor{display:flex;flex-direction:column;gap:30px;padding-top:20px}
+  .diagnosis-doctor .doctor-copy{order:2;margin:0}
+  .diagnosis-doctor .diagnosis-panel{width:100%}
+  .diagnosis-photo-source .camera-capture{order:-1;min-height:64px;border-color:transparent;background:var(--green);color:#fff}
+  .diagnosis-photo-source .camera-capture small{color:#d5e3d9}
+  .diagnosis-photo-source .dropzone{height:112px}
+}
+.blog-article>.kicker{display:block;margin-top:14px}

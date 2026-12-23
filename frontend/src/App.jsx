@@ -7,6 +7,7 @@ import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
 import { PlantChatbot } from "./components/PlantChatbot";
 import { ProtectedRoute } from "./components/ProtectedRoute";
+import { ScrollManager } from "./components/ScrollManager";
 import { SeoManager } from "./components/SeoManager";
 import { Analytics } from "./components/Analytics";
 import { FeedbackButton } from "./components/FeedbackButton";
@@ -32,6 +33,7 @@ import { BlogArticlePage, BlogPage } from "./pages/BlogPage";
 import { PlantGuidePage, PlantGuidesPage } from "./pages/PlantGuidesPage";
 import { DeleteAccountPage } from "./pages/DeleteAccountPage";
 import { SeoLandingPage } from "./pages/SeoLandingPage";
+import { wakeServer } from "./services/plantliveApi";
 import { capturePhoto } from "./utils/nativeCamera";
 
 function App() {
@@ -45,6 +47,8 @@ function App() {
     window.clearTimeout(noticeTimer.current);
     noticeTimer.current = window.setTimeout(() => setNotice(""), 4500);
   }, []);
+  // El servidor gratuito se duerme: se despierta mientras el visitante prepara la foto.
+  useEffect(() => { wakeServer(); }, []);
   const garden = usePlants(user, notify);
   const notifications = useCareNotifications(garden.upcoming, Boolean(user), {
     ready: !garden.loadingPlants, settings: garden.settings, onOpen: () => navigate("/plantas"),
@@ -78,6 +82,7 @@ function App() {
   }, [notify]);
   return <div className="app">
     <SeoManager />
+    <ScrollManager />
     <Analytics />
     <Header />
     {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Cerrar aviso">×</button></div>}

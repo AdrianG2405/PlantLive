@@ -1,4 +1,6 @@
 from pathlib import Path
+import base64
+import binascii
 import logging
 import json
 import hashlib
@@ -52,10 +54,16 @@ app.add_middleware(
 rate_buckets: dict[str, deque] = defaultdict(deque)
 
 
-def enforce_rate_limit(request: Request, action: str, maximum: int, window_seconds: int = 900) -> None:
+def client_address(request: Request) -> str:
+    # Cloudflare (delante de Render) sobrescribe cf-connecting-ip. El primer valor de
+    # x-forwarded-for lo puede inventar el visitante para saltarse los límites.
+    trusted = request.headers.get("cf-connecting-ip", "").strip()
     forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-    address = forwarded or (request.client.host if request.client else "unknown")
-    key, now = f"{action}:{address}", time.monotonic()
+    return trusted or forwarded or (request.client.host if request.client else "unknown")
+
+
+def enforce_rate_limit(request: Request, action: str, maximum: int, window_seconds: int = 900) -> None:
+    key, now = f"{action}:{client_address(request)}", time.monotonic()
     bucket = rate_buckets[key]
     while bucket and bucket[0] <= now - window_seconds:
         bucket.popleft()
@@ -83,6 +91,37 @@ async def public_security(request: Request, call_next):
     response.headers["X-Request-ID"] = request_id
     response.headers["X-Response-Time-Ms"] = str(round((time.monotonic() - started) * 1000))
     return response
+
+
+def looks_like_photo(content: bytes) -> bool:
+    """Comprueba la firma real del archivo; el tipo declarado puede ser falso."""
+    return (
+        content.startswith(b"\xff\xd8\xff")
+        or content.startswith(b"\x89PNG\r\n\x1a\n")
+        or (content[:4] == b"RIFF" and content[8:12] == b"WEBP")
+    )
+
+
+def read_photos(datos: dict, maximum: int = 4) -> list[str]:
+    """Devuelve las fotografías en base64 o rechaza la petición con un aviso claro."""
+    photos = datos.get("imagenes") or ([datos["imagen"]] if datos.get("imagen") else [])
+    if not isinstance(photos, list) or not 1 <= len(photos) <= maximum:
+        raise HTTPException(400, f"Selecciona entre 1 y {maximum} fotografías")
+    cleaned = []
+    for photo in photos:
+        if not isinstance(photo, str):
+            raise HTTPException(400, "La fotografía no es válida")
+        encoded = photo.split(",", 1)[-1]
+        try:
+            content = base64.b64decode(encoded, validate=True)
+        except (binascii.Error, ValueError) as error:
+            raise HTTPException(400, "La fotografía no es válida") from error
+        if len(content) > 5 * 1024 * 1024:
+            raise HTTPException(400, "La fotografía no puede superar 5 MB")
+        if not looks_like_photo(content):
+            raise HTTPException(400, "Formato no permitido. Usa una foto JPG, PNG o WEBP")
+        cleaned.append(encoded)
+    return cleaned
 
 
 def extract_diagnosed_plant(response: str) -> dict | None:
@@ -498,6 +537,8 @@ async def upload_user_photo(file: UploadFile = File(...), user: User = Depends(g
     content = await file.read()
     if len(content) > 5 * 1024 * 1024:
         raise HTTPException(400, "La fotografía no puede superar 5 MB")
+    if not looks_like_photo(content):
+        raise HTTPException(400, "Formato no permitido. Usa una foto JPG, PNG o WEBP")
     try:
         return {"url": save_plant_photo(content, user.id, allowed[file.content_type])}
     except Exception as error:
@@ -631,16 +672,69 @@ def ficha_planta_ia(
         raise HTTPException(502, "No se pudo preparar la ficha ahora mismo") from error
 
 
+def run_diagnosis(imagenes: list[str], planta: str | None, sintomas: str | None) -> tuple[str, str]:
+    """Analiza las fotografías y devuelve la respuesta y el proveedor utilizado."""
+    if advanced_ai_configured():
+        try:
+            respuesta = diagnosticar_avanzado(imagenes, planta, sintomas)
+        except Exception as advanced_error:
+            logger.warning("Análisis avanzado no disponible: %s", advanced_error)
+            raise RuntimeError(
+                "El servicio de análisis externo no está disponible. "
+                "Comprueba GEMINI_API_KEY y GEMINI_MODEL en Render."
+            ) from advanced_error
+        return respuesta, "Gemini" + (" + Plant.id" if os.getenv("PLANT_ID_API_KEY") else "")
+    if os.getenv("ENABLE_LOCAL_AI", "").lower() in {"1", "true", "yes"}:
+        return diagnosticar_imagen(imagenes, planta, sintomas), "Gemma 3 local"
+    raise RuntimeError("El análisis con IA no está configurado. Añade GEMINI_API_KEY en Render.")
+
+
+# Los usos sin cuenta se apuntan con este identificador, sin ningún dato del visitante.
+GUEST_USER_ID = 0
+
+
+@app.post("/diagnosticar/invitado")
+def diagnosticar_invitado(datos: dict, request: Request, db: Session = Depends(get_db)):
+    """Análisis de prueba sin cuenta. No guarda la fotografía, el texto ni el resultado."""
+    daily_limit = int(os.getenv("GUEST_DAILY_LIMIT", "40"))
+    if daily_limit <= 0:
+        raise HTTPException(401, "Crea una cuenta gratis para analizar tu planta")
+    if datos.get("aceptaAnalisis") is not True:
+        raise HTTPException(403, "Acepta el análisis externo de las fotografías para continuar")
+    imagenes = read_photos(datos)
+    used = db.query(ApiUsage).filter(
+        ApiUsage.user_id == GUEST_USER_ID,
+        ApiUsage.operation == "guest_diagnosis",
+        ApiUsage.created_at >= datetime.combine(datetime.utcnow().date(), datetime.min.time()),
+    ).count()
+    if used >= daily_limit:
+        raise HTTPException(429, "Hoy se han agotado los análisis sin cuenta. Crea una cuenta gratis para continuar")
+    try:
+        enforce_rate_limit(request, "guest-diagnosis", int(os.getenv("GUEST_LIMIT_PER_VISITOR", "3")), 86400)
+    except HTTPException as error:
+        raise HTTPException(429, "Ya has usado tus análisis de prueba. Crea una cuenta gratis para continuar") from error
+    # Se apunta antes de llamar a la IA para que varias peticiones a la vez no superen el límite.
+    db.add(ApiUsage(user_id=GUEST_USER_ID, operation="guest_diagnosis", provider="invitado"))
+    db.commit()
+    try:
+        respuesta, _ = run_diagnosis(imagenes, None, str(datos.get("sintomas") or "")[:1500])
+    except Exception as error:
+        logger.exception("Falló el diagnóstico de prueba")
+        # Un fallo nuestro no gasta el intento del visitante.
+        bucket = rate_buckets[f"guest-diagnosis:{client_address(request)}"]
+        if bucket:
+            bucket.pop()
+        raise HTTPException(502, "El análisis no está disponible ahora mismo. Inténtalo de nuevo en unos minutos") from error
+    return {"respuesta": respuesta, "identifiedPlant": extract_diagnosed_plant(respuesta)}
+
+
 @app.post("/diagnosticar")
 def diagnosticar(
     datos: dict,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    imagenes = datos.get("imagenes") or ([datos.get("imagen")] if datos.get("imagen") else [])
-    if not imagenes or len(imagenes) > 4:
-        raise HTTPException(400, "Selecciona entre 1 y 4 fotografías")
-    imagenes = [item.split(",", 1)[1] if "," in item else item for item in imagenes]
+    imagenes = read_photos(datos)
     today = datetime.utcnow().date()
     daily_limit = int(os.getenv("DAILY_DIAGNOSIS_LIMIT", "20"))
     used = db.query(ApiUsage).filter(
@@ -653,25 +747,8 @@ def diagnosticar(
     settings = get_or_create_settings(db, user.id)
     if advanced_ai_configured() and not settings.ai_consent:
         raise HTTPException(403, "Acepta el análisis externo en Ajustes o desactiva las claves externas")
-    provider = "Gemma 3 local"
     try:
-        if advanced_ai_configured():
-            try:
-                respuesta = diagnosticar_avanzado(imagenes, datos.get("planta"), datos.get("sintomas"))
-                provider = "Gemini" + (" + Plant.id" if os.getenv("PLANT_ID_API_KEY") else "")
-            except Exception as advanced_error:
-                logger.warning("Análisis avanzado no disponible: %s", advanced_error)
-                raise RuntimeError(
-                    "El servicio de análisis externo no está disponible. "
-                    "Comprueba GEMINI_API_KEY y GEMINI_MODEL en Render."
-                ) from advanced_error
-        elif os.getenv("ENABLE_LOCAL_AI", "").lower() in {"1", "true", "yes"}:
-            respuesta = diagnosticar_imagen(imagenes, datos.get("planta"), datos.get("sintomas"))
-        else:
-            raise RuntimeError(
-                "El análisis con IA no está configurado. "
-                "Añade GEMINI_API_KEY en Render."
-            )
+        respuesta, provider = run_diagnosis(imagenes, datos.get("planta"), datos.get("sintomas"))
         identified_details = extract_diagnosed_plant(respuesta)
         identified_plant = datos.get("planta") or (identified_details or {}).get("displayName")
         db.add(DiagnosisHistory(

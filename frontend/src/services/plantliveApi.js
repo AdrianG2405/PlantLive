@@ -34,6 +34,8 @@ async function request(path, options) {
   return data;
 }
 
+export const wakeServer = () => request("/health", { timeout: 90000 }).catch(() => {});
+
 export const authApi = {
   register: (data) => request("/auth/register", { method: "POST", body: JSON.stringify(data) }),
   login: (data) => request("/auth/login", { method: "POST", body: JSON.stringify(data) }),
@@ -483,6 +485,13 @@ export function diagnosePlant({ imagenes, sintomas, planta }) {
     // Identification plus visual diagnosis can involve more than one external
     // provider and routinely exceeds the generic 30-second request limit.
     timeout: 120000,
+  });
+}
+
+// Análisis de prueba sin cuenta: el servidor no guarda la foto ni el resultado.
+export function diagnosePlantAsGuest({ imagenes, sintomas, aceptaAnalisis }) {
+  return request("/diagnosticar/invitado", {
+    method: "POST", body: JSON.stringify({ imagenes, sintomas, aceptaAnalisis }), timeout: 120000,
   });
 }
 

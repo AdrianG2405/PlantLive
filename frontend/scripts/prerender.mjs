@@ -58,7 +58,7 @@ const routes = [
     path: "/",
     title: "PlantLive: identificar plantas y aprender a cuidarlas",
     description: "Identifica plantas, descubre qué les pasa y consulta guías sobre hojas amarillas, riego, luz, plagas y cuidados de plantas de interior.",
-    body: shell(`<section class="hero"><div><p class="eyebrow">IDENTIFICAR Y CUIDAR PLANTAS</p><h1>Conoce lo que tu planta necesita</h1><p>Busca plantas, organiza sus cuidados y encuentra posibles causas de hojas amarillas, manchas, plagas y otros problemas frecuentes.</p>${link("/diagnostico", "Identificar o diagnosticar una planta")}</div></section><section class="section seo-discovery"><h2>Guías para cuidar tus plantas</h2><p>${link("/blog/que-le-pasa-a-mi-planta", "¿Qué le pasa a mi planta?")} · ${link("/blog/hojas-amarillas-plantas", "Hojas amarillas en plantas")} · ${link("/blog/cuidado-plantas-interior", "Cuidado de plantas de interior")} · ${link("/plantas-guia", "Guías por especie")}</p></section>`),
+    body: shell(`<section class="hero"><div><p class="eyebrow">IDENTIFICAR Y CUIDAR PLANTAS</p><h1>Conoce lo que tu planta necesita</h1><p>Hazle una foto y mira qué le puede estar pasando. Puedes probarlo sin crear una cuenta.</p>${link("/diagnostico", "Hacer foto a mi planta")}</div></section><section class="section seo-discovery"><h2>Guías para cuidar tus plantas</h2><p>${link("/blog/que-le-pasa-a-mi-planta", "¿Qué le pasa a mi planta?")} · ${link("/blog/hojas-amarillas-plantas", "Hojas amarillas en plantas")} · ${link("/blog/exceso-riego-plantas", "Exceso de riego")} · ${link("/blog/puntas-marrones-hojas", "Puntas marrones")} · ${link("/blog/cochinilla-plantas", "Cochinilla")} · ${link("/blog/cuidado-plantas-interior", "Cuidado de plantas de interior")} · ${link("/plantas-guia", "Guías por especie")}</p></section>`),
     schema: { "@context": "https://schema.org", "@graph": [{ "@type": "WebSite", name: "PlantLive", alternateName: "Plant Live", url: `${site}/`, inLanguage: "es" }, { "@type": "Organization", name: "PlantLive", alternateName: "Plant Live", url: `${site}/`, logo: `${site}/brand/plantlive-logo-horizontal.png` }] },
   },
   {
@@ -85,6 +85,14 @@ const routes = [
     description: "Pregunta cómo cuidar una planta: riego, luz, hojas amarillas, abono, sustrato, plagas, trasplante y propagación.",
     body: shell(`<section class="section"><p class="kicker">ASISTENTE DE PLANTAS</p><h1>Resuelve tus dudas sobre plantas</h1><p>Consulta preguntas sobre cuidados, riego, luz, abono, plagas, sustrato y trasplantes.</p>${link("/blog", "Consultar las guías de plantas")}</section>`),
   },
+  ...[
+    ["/sobre-nosotros", "Sobre PlantLive", "Conoce PlantLive y nuestra forma de ayudarte a cuidar tus plantas con información y seguimiento personalizados."],
+    ["/privacidad", "Política de privacidad · PlantLive", "Información sobre privacidad y tratamiento de datos en PlantLive."],
+    ["/condiciones", "Condiciones de uso · PlantLive", "Condiciones aplicables al uso de PlantLive."],
+  ].map(([path, title, description]) => ({
+    path, title, description,
+    body: shell(`<section class="section"><h1>${escapeHtml(title.replace(" · PlantLive", ""))}</h1><p>${escapeHtml(description)}</p></section>`),
+  })),
 ];
 
 for (const page of seoLandingPages) {
@@ -133,6 +141,8 @@ for (const route of routes) {
     .replace(/<meta property="og:title" content="[^"]*"\s*\/>/, `<meta property="og:title" content="${escapeHtml(route.title)}" />`)
     .replace(/<meta property="og:description" content="[^"]*"\s*\/>/, `<meta property="og:description" content="${escapeHtml(route.description)}" />`)
     .replace(/<meta property="og:url" content="[^"]*"\s*\/>/, `<meta property="og:url" content="${canonical}" />`)
+    .replace(/<meta name="twitter:title" content="[^"]*"\s*\/>/, `<meta name="twitter:title" content="${escapeHtml(route.title)}" />`)
+    .replace(/<meta name="twitter:description" content="[^"]*"\s*\/>/, `<meta name="twitter:description" content="${escapeHtml(route.description)}" />`)
     .replace("</head>", `${schema}</head>`)
     .replace('<div id="root"></div>', `<div id="root">${route.body}</div>`);
   const output = route.path === "/" ? join(dist, "index.html") : join(dist, route.path.slice(1), "index.html");

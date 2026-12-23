@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, Bot, Camera, Search, Sparkles } from "lucide-react";
-import { motion } from "framer-motion";
+import { ArrowRight, Bot, Camera, ImagePlus, Search, Sparkles } from "lucide-react";
 import { PlantResult } from "../components/PlantResult";
 import { AddPlantSetup } from "../components/AddPlantSetup";
 import { starterPlants } from "../data/plants";
 import { createCareProfile, findPlantPhoto, searchPlants, userDataApi } from "../services/plantliveApi";
 import { prepareImage, toUploadFile } from "../utils/image";
+import { capturePhoto } from "../utils/nativeCamera";
 import { requestPhotoConsent } from "../utils/photoConsent";
+import { saveDraft } from "../utils/photoDraft";
 
 export function HomePage({ addPlant, notify, authenticated }) {
   const navigate = useNavigate();
@@ -22,6 +23,15 @@ export function HomePage({ addPlant, notify, authenticated }) {
     findPlantPhoto("Monstera deliciosa").then(setHeroPhoto).catch(() => {});
   }, []);
 
+  const startWithPhoto = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const { dataUrl } = await prepareImage(file, { max: 1024, quality: .76 });
+      saveDraft({ photos: [dataUrl] });
+      navigate("/diagnostico");
+    } catch (error) { notify(error.message); }
+  };
   const search = async (event) => {
     event.preventDefault();
     if (query.trim().length < 2) return;
@@ -72,7 +82,7 @@ export function HomePage({ addPlant, notify, authenticated }) {
     finally { setAddingId(""); }
   };
 
-  return <><section className="hero"><motion.div initial={{ opacity: 0, x: -30 }} animate={{ opacity: 1, x: 0 }}><span className="eyebrow"><Sparkles size={14} /> TU JARDÍN, MEJOR CUIDADO QUE NUNCA</span><h1>Conoce lo que tu planta <em>necesita.</em></h1><p>Encuentra cualquier especie, crea su calendario de cuidados y detecta problemas con ayuda de la IA.</p><a href="#buscar" className="primary big">Buscar una planta <ArrowRight size={18} /></a></motion.div><motion.div className={`hero-art ${heroPhoto ? "" : "photo-loading"}`} initial={{ opacity: 0, scale: .92, rotate: 2 }} animate={{ opacity: 1, scale: 1, rotate: 0 }} transition={{ delay: .15 }}>{heroPhoto ? <img src={heroPhoto} alt="Monstera deliciosa" width="500" height="500" fetchPriority="high" decoding="async" /> : <span>Cargando fotografía verificada…</span>}<div className="float-card"><span className="float-icon"><Bot size={18} /></span><div><b>Próximo riego</b><small>Monstera · mañana</small></div></div></motion.div></section>
+  return <><section className="hero"><div><span className="eyebrow"><Sparkles size={14} /> TU JARDÍN, MEJOR CUIDADO QUE NUNCA</span><h1>Conoce lo que tu planta <em>necesita.</em></h1><p>Hazle una foto y mira qué le puede estar pasando. Puedes probarlo sin crear una cuenta.</p><div className="hero-photo-actions"><button type="button" className="primary big" onClick={() => capturePhoto(startWithPhoto, notify)}><Camera size={20} /> Hacer foto a mi planta</button><label className="hero-gallery"><ImagePlus size={18} /> Elegir de la galería<input type="file" accept="image/*" onChange={startWithPhoto} /></label></div><a href="#buscar" className="hero-search-link">O búscala por su nombre <ArrowRight size={16} /></a></div><div className={`hero-art ${heroPhoto ? "" : "photo-loading"}`}>{heroPhoto ? <img src={heroPhoto} alt="Monstera deliciosa" width="500" height="500" fetchPriority="high" decoding="async" /> : <span>Cargando fotografía verificada…</span>}<div className="float-card"><span className="float-icon"><Bot size={18} /></span><div><b>Próximo riego</b><small>Monstera · mañana</small></div></div></div></section>
     <section id="buscar" className="section search-section"><div className="section-head"><span className="kicker">AÑADE TU PLANTA</span><h2>Busca por nombre o usa una foto</h2><p>Elige la forma más fácil para ti. Después podrás crear su ficha y añadirla a Mis plantas.</p></div>
       <div className="plant-discovery-options">
         <div className="discovery-option active"><span><Search size={21} /></span><div><b>Sé cómo se llama</b><small>Busca por su nombre común o científico</small></div></div>
@@ -92,6 +102,9 @@ export function HomePage({ addPlant, notify, authenticated }) {
         <Link to="/recordatorio-riego-plantas"><b>Recordatorios de riego</b><span>Organiza revisiones y registra cuándo has regado.</span><ArrowRight size={17} /></Link>
         <Link to="/blog/que-le-pasa-a-mi-planta"><b>¿Qué le pasa a mi planta?</b><span>Revisa síntomas y encuentra posibles causas.</span><ArrowRight size={17} /></Link>
         <Link to="/blog/hojas-amarillas-plantas"><b>Hojas amarillas en plantas</b><span>Distingue exceso de riego, falta de luz y otros problemas.</span><ArrowRight size={17} /></Link>
+        <Link to="/blog/exceso-riego-plantas"><b>Exceso de riego</b><span>Reconoce las señales y salva una planta con demasiada agua.</span><ArrowRight size={17} /></Link>
+        <Link to="/blog/puntas-marrones-hojas"><b>Puntas marrones en las hojas</b><span>Aire seco, riego irregular, sales o sol: aprende a distinguirlos.</span><ArrowRight size={17} /></Link>
+        <Link to="/blog/cochinilla-plantas"><b>Cochinilla</b><span>Cómo reconocer los bultos blancos o marrones y eliminarlos.</span><ArrowRight size={17} /></Link>
         <Link to="/blog/cuidado-plantas-interior"><b>Cómo cuidar plantas de interior</b><span>Guía completa de riego, luz, sustrato y abono.</span><ArrowRight size={17} /></Link>
         <Link to="/plantas-guia"><b>Guías por especie</b><span>Busca cuidados para monstera, poto, calatea y más plantas.</span><ArrowRight size={17} /></Link>
       </div>
