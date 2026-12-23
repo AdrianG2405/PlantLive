@@ -183,3 +183,19 @@ body:has(:is(.modal-backdrop,.onboarding-backdrop,.profile-crop-backdrop)) .feed
 [data-theme="dark"] .toxic-emergency{background:#34201b;color:#f6d9d1}
 [data-theme="dark"] .toxic-emergency :is(h2,svg){color:#ffb4a2}
 @media(max-width:700px){.toxic-group ul{grid-template-columns:1fr}.toxic-emergency{flex-direction:column;gap:8px}}
+
+/* ¿Qué planta me conviene? */
+.finder-question{margin:26px 0 0;padding:0;border:0}
+.finder-question legend{display:flex;align-items:center;gap:10px;margin-bottom:12px;padding:0;font-size:19px;font-weight:800;color:var(--ink)}
+.finder-question legend span{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:9px;background:var(--green-2);color:#fff;font-size:15px}
+.finder-question>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.finder-question label{position:relative;display:grid;gap:3px;min-height:58px;padding:13px 15px;border:2px solid var(--line);border-radius:14px;background:var(--surface,#fff);color:var(--ink);cursor:pointer}
+.finder-question input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.finder-question small{font-size:14px;color:var(--muted)}
+.finder-question label:has(:checked){border-color:var(--green-2);background:#e9f4e2}
+.finder-question label:has(:focus-visible){outline:3px solid #7ea54b;outline-offset:2px}
+[data-theme="dark"] .finder-question label:has(:checked){border-color:#a9d18e;background:#21442f}
+.finder-result{margin-top:34px;scroll-margin-top:90px}
+.finder-result .share-button{margin:16px 0 0}
+.blog-article .finder-result .finder-note{margin:12px 0 0;font-size:15px}
+.finder-note a{color:inherit;font-weight:700}

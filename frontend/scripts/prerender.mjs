@@ -5,6 +5,7 @@ import { articleDetails } from "../src/data/articleDetails.js";
 import { articleBySlug, articleDate, blogArticles, relatedArticles } from "../src/data/blogArticles.js";
 import { diagnosisInfo, diagnosisSchema } from "../src/data/diagnosisInfo.js";
 import { aspcaUrl, petToxicity, petToxicitySchema, toxicLevels, toxicPlants } from "../src/data/petToxicity.js";
+import { finderPlants, plantFinder, plantFinderSchema } from "../src/data/plantFinder.js";
 import { plantGuides, relatedGuides } from "../src/data/plantGuides.js";
 import { seoLandingPages } from "../src/data/seoLandingPages.js";
 
@@ -23,7 +24,7 @@ const link = (href, label) => `<a href="${href}">${escapeHtml(label)}</a>`;
 const shell = (content) => `<div class="app prerendered-app">
   <header class="topbar"><a class="brand" href="/">PlantLive</a><nav>${link("/plantas-guia", "Guías de plantas")} ${link("/blog", "Consejos")} ${link("/diagnostico", "Diagnosticar")}</nav></header>
   <main>${content}</main>
-  <footer><b>PlantLive</b> · ${link("/aplicacion-cuidar-plantas", "App para cuidar plantas")} · ${link("/identificar-plantas-por-foto", "Identificar por foto")} · ${link("/recordatorio-riego-plantas", "Recordatorio de riego")} · ${link(petToxicity.path, "Plantas tóxicas para mascotas")}</footer>
+  <footer><b>PlantLive</b> · ${link("/aplicacion-cuidar-plantas", "App para cuidar plantas")} · ${link("/identificar-plantas-por-foto", "Identificar por foto")} · ${link("/recordatorio-riego-plantas", "Recordatorio de riego")} · ${link(petToxicity.path, "Plantas tóxicas para mascotas")} · ${link(plantFinder.path, "¿Qué planta me conviene?")}</footer>
 </div>`;
 
 const cells = (row, tag) => row.map((cell) => `<${tag}>${cell.to ? link(cell.to, cell.label) : escapeHtml(cell)}</${tag}>`).join("");
@@ -116,6 +117,13 @@ const routes = [
     description: petToxicity.description,
     body: shell(`<article class="section blog-article toxic-page"><p class="kicker">PLANTAS Y MASCOTAS</p><h1>${escapeHtml(petToxicity.heading)}</h1><p class="blog-lead">${escapeHtml(petToxicity.lead)}</p><section class="toxic-emergency"><div><h2>${escapeHtml(petToxicity.emergency.title)}</h2><ol>${petToxicity.emergency.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol><p><b>${escapeHtml(petToxicity.emergency.note)}</b></p></div></section>${toxicLevels.map((level) => `<section class="toxic-group ${level.id}"><h2>${level.title}</h2><ul>${toxicPlants.filter((item) => item.level === level.id).map((item) => `<li><div><h3>${escapeHtml(item.name)}</h3><i>${escapeHtml(item.scientific)}</i></div><span class="toxic-badge">${level.label}</span>${item.note ? `<p>${escapeHtml(item.note)}</p>` : ""}<p class="toxic-links">${item.guide ? link(`/plantas-guia/${item.guide}`, "Ver cuidados") : ""} ${link(aspcaUrl(item.slug), "Fuente: ASPCA")}</p></li>`).join("")}</ul></section>`).join("")}<section class="guide-faq"><h2>Preguntas frecuentes</h2>${petToxicity.faqs.map(([question, answer]) => `<details><summary>${escapeHtml(question)}</summary><p>${escapeHtml(answer)}</p></details>`).join("")}</section>${blocks.sources(petToxicity)}<p>${link("/diagnostico", "Identificar mi planta con una foto")}</p></article>`),
     schema: { "@context": "https://schema.org", "@graph": petToxicitySchema() },
+  },
+  {
+    path: plantFinder.path,
+    title: `${plantFinder.title} · PlantLive`,
+    description: plantFinder.description,
+    body: shell(`<article class="section blog-article finder-page"><p class="kicker">ELIGE TU PLANTA</p><h1>${escapeHtml(plantFinder.heading)}</h1><p class="blog-lead">${escapeHtml(plantFinder.lead)}</p>${[["poca", "Plantas para sitios con poca luz"], ["media", "Plantas para sitios luminosos sin sol directo"], ["sol", "Plantas para sitios con sol"]].map(([light, heading]) => `<section><h2>${heading}</h2><ul>${finderPlants.filter((item) => item.light.includes(light)).map((item) => `<li><b>${item.guide ? link(`/plantas-guia/${item.guide}`, item.name) : escapeHtml(item.name)}</b> (${item.petSafe ? "no tóxica" : "tóxica"} para gatos y perros): ${escapeHtml(item.why)}</li>`).join("")}</ul></section>`).join("")}<section class="guide-faq"><h2>Preguntas frecuentes</h2>${plantFinder.faqs.map(([question, answer]) => `<details><summary>${escapeHtml(question)}</summary><p>${escapeHtml(answer)}</p></details>`).join("")}</section>${blocks.sources(plantFinder)}<p>${link(petToxicity.path, "Plantas tóxicas para gatos y perros")}</p></article>`),
+    schema: { "@context": "https://schema.org", "@graph": plantFinderSchema() },
   },
   {
     path: "/chatbot",

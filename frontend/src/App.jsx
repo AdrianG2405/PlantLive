@@ -31,6 +31,7 @@ import { VerifyEmailPage } from "./pages/VerifyEmailPage";
 import { ChatPage } from "./pages/ChatPage";
 import { BlogArticlePage, BlogPage } from "./pages/BlogPage";
 import { PetToxicityPage } from "./pages/PetToxicityPage";
+import { PlantFinderPage } from "./pages/PlantFinderPage";
 import { PlantGuidePage, PlantGuidesPage } from "./pages/PlantGuidesPage";
 import { DeleteAccountPage } from "./pages/DeleteAccountPage";
 import { SeoLandingPage } from "./pages/SeoLandingPage";
@@ -107,6 +108,7 @@ function App() {
       <Route path="/plantas-guia" element={<PlantGuidesPage />} />
       <Route path="/plantas-guia/:slug" element={<PlantGuidePage />} />
       <Route path="/plantas-toxicas-gatos-perros" element={<PetToxicityPage />} />
+      <Route path="/que-planta-me-conviene" element={<PlantFinderPage notify={notify} />} />
       <Route path="/:slug" element={<SeoLandingPage />} />
       <Route path="/eliminar-cuenta" element={<DeleteAccountPage notify={notify} />} />
       <Route path="*" element={<Navigate to="/" replace />} />

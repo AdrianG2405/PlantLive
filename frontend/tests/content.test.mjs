@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { articleDetails } from "../src/data/articleDetails.js";
 import { articleBySlug, blogArticles } from "../src/data/blogArticles.js";
 import { diagnosisInfo } from "../src/data/diagnosisInfo.js";
+import { finderQuestions, findPlants, plantFinder } from "../src/data/plantFinder.js";
 import { petToxicity, searchToxicPlants, toxicLevels, toxicPlants } from "../src/data/petToxicity.js";
 import { plantGuides } from "../src/data/plantGuides.js";
 import { seoLandingPages } from "../src/data/seoLandingPages.js";
@@ -14,6 +15,7 @@ test("todas las guías públicas están en el sitemap y no se repiten", async ()
   const sitemap = await readFile(new URL("../public/sitemap.xml", import.meta.url), "utf8");
   const paths = [
     petToxicity.path,
+    plantFinder.path,
     ...blogArticles.map((item) => `/blog/${item.slug}`),
     ...plantGuides.map((item) => `/plantas-guia/${item.slug}`),
     ...seoLandingPages.map((item) => `/${item.slug}`),
@@ -80,4 +82,16 @@ test("el buscador de plantas tóxicas encuentra por nombre común, sin tildes y 
   assert.deepEqual(levels("bambu"), ["segura", "toxica"]);
   assert.deepEqual(levels("azucena"), ["grave"]);
   assert.deepEqual(levels("zzzz"), []);
+});
+
+test("cualquier respuesta recomienda plantas y con mascotas nunca salen tóxicas", () => {
+  const [lights, cares, pets] = finderQuestions.map((question) => question.options.map((option) => option.value));
+  for (const light of lights) for (const care of cares) for (const pet of pets) {
+    const plants = findPlants({ light, care, pets: pet });
+    assert.ok(plants.length >= 1, `${light} ${care} ${pet}`);
+    for (const plant of plants) {
+      assert.ok(plant.light.includes(light) && plant.care <= Number(care), plant.name);
+      if (pet === "si") assert.equal(toxicPlants.find((item) => item.slug === plant.slug).level, "segura", plant.name);
+    }
+  }
 });
