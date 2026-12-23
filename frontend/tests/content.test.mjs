@@ -6,6 +6,7 @@ import { articleBySlug, blogArticles } from "../src/data/blogArticles.js";
 import { diagnosisInfo } from "../src/data/diagnosisInfo.js";
 import { finderQuestions, findPlants, plantFinder } from "../src/data/plantFinder.js";
 import { petToxicity, searchToxicPlants, toxicLevels, toxicPlants } from "../src/data/petToxicity.js";
+import { journalPhotos, withNote, withoutPhoto, withPhoto } from "../src/utils/plantJournal.js";
 import { plantGuides } from "../src/data/plantGuides.js";
 import { seoLandingPages } from "../src/data/seoLandingPages.js";
 import { diagnosisShareText, SHARE_URL } from "../src/utils/share.js";
@@ -94,4 +95,16 @@ test("cualquier respuesta recomienda plantas y con mascotas nunca salen tóxicas
       if (pet === "si") assert.equal(toxicPlants.find((item) => item.slug === plant.slug).level, "segura", plant.name);
     }
   }
+});
+
+test("el seguimiento guarda fecha y nota de cada foto y respeta las fotos antiguas", () => {
+  let plant = { gallery: ["a"], plantPhoto: "a" };
+  plant = { ...plant, ...withPhoto(plant, "b", "2026-12-23") };
+  plant = { ...plant, ...withNote(plant, "b", "Hoja nueva") };
+  assert.deepEqual(journalPhotos(plant), [{ url: "a", number: 1, date: "", note: "" }, { url: "b", number: 2, date: "2026-12-23", note: "Hoja nueva" }]);
+  assert.equal(plant.plantPhoto, "a");
+  plant = { ...plant, ...withoutPhoto(plant, "a") };
+  assert.equal(plant.plantPhoto, "b");
+  plant = { ...plant, ...withoutPhoto(plant, "b") };
+  assert.deepEqual([plant.gallery, plant.photoLog, plant.plantPhoto], [[], {}, null]);
 });

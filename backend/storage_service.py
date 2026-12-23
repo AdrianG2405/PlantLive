@@ -21,6 +21,8 @@ def save_plant_photo(content: bytes, user_id: int, extension: str) -> str:
                 "apikey": service_key,
                 "Content-Type": f"image/{'jpeg' if extension in {'jpg', 'jpeg'} else extension}",
                 "x-upsert": "false",
+                # Cada foto tiene un nombre único: el móvil puede guardarla y no volver a descargarla.
+                "cache-control": "max-age=31536000",
             },
             method="POST",
         )

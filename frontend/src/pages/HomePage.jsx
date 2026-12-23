@@ -53,15 +53,18 @@ export function HomePage({ addPlant, notify, authenticated }) {
     setAddingId(plant.id);
     try {
       const photos = await Promise.all([setup.plantPhoto, setup.substratePhoto].map((photo) => photo ? prepareImage(photo.file) : null));
+      let photoFailed = false;
       const consent = photos.some(Boolean) && await requestPhotoConsent();
       const [plantUpload, substrateUpload] = await Promise.all(photos.map((photo, index) =>
-        photo ? userDataApi.uploadPhoto(toUploadFile(photo.blob, index ? "sustrato.jpg" : "planta.jpg")) : null));
+        photo ? userDataApi.uploadPhoto(toUploadFile(photo.blob, index ? "sustrato.jpg" : "planta.jpg")).catch(() => { photoFailed = true; return null; }) : null));
       const analysisPhotos = consent ? photos.filter(Boolean).map((photo) => photo.dataUrl) : undefined;
       const context = { tamanoMaceta: setup.potSize, sustratoActual: setup.currentSubstrate, observacion: !consent ? undefined : `${photos.map((photo, index) => photo ? ["Una foto muestra la planta completa y su maceta.", "Una foto muestra la superficie del sustrato."][index] : "").join(" ").trim()} Estimar con prudencia proporción de maceta, retención visible y drenaje sin afirmar lo que no sea observable.`, analysisPhotos };
       const completePlant = await createCareProfile(plant, context);
       await addPlant({ ...completePlant, potSize: setup.potSize, currentSubstrate: setup.currentSubstrate, plantPhoto: plantUpload?.url || null, substratePhoto: substrateUpload?.url || null, gallery: plantUpload ? [plantUpload.url] : [] });
       setPendingPlant(null);
-      notify(completePlant.careProfilePending
+      notify(photoFailed
+        ? `${completePlant.nombreComun} se ha añadido, pero la foto no se ha podido guardar. Añádela más tarde desde su ficha.`
+        : completePlant.careProfilePending
         ? `${completePlant.nombreComun} se ha añadido con una ficha inicial.`
         : `${completePlant.nombreComun} se ha añadido a tu jardín.`);
       navigate("/plantas");
